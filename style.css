@@ -111,3 +111,6 @@ kbd { display: inline-block; min-width: calc(var(--s)*8px); padding: 0 calc(var(
 .tNote { font-size: calc(var(--s)*5.6px); line-height: 1.35; white-space: pre-wrap; }
 .tFoot { display: flex; justify-content: space-between; gap: calc(var(--s)*4px); margin-top: calc(var(--s)*4px); padding-top: calc(var(--s)*2px); border-top: calc(var(--s)*.8px) solid #f0c8d8;
   font-size: calc(var(--s)*4.3px); color: #9a5a78; }
+
+#dialogName { position: absolute; top: calc(var(--s) * -7px); left: calc(var(--s) * 8px); padding: calc(var(--s)*1.5px) calc(var(--s)*6px);
+  background: #fff4e0; color: #8a1a4a; border: calc(var(--s)*1.5px) solid #e8b45a; border-radius: calc(var(--s)*2px); font-size: calc(var(--s) * 5.5px); font-weight: 700; }

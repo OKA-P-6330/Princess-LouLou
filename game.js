@@ -437,6 +437,9 @@ function lampEnt(scene, x, base) {
     R(g, x - 5, base - 55, 10, 2, '#1a1626'); R(g, x - 1, base - 57, 2, 2, '#1a1626'); R(g, x - 5, base - 56, 10, 1, '#e6eaff');
     R(g, x - 3, base - 27, 6, 3, '#d12a3c'); P(g, x - 3, base - 24, '#a01c2c'); P(g, x + 2, base - 24, '#a01c2c');
     for (let i = 0; i < 5; i++) P(g, x - 2 + i, base - 28, '#2b6a3e');
+    const side = x < 240 ? -1 : 1, ax = side < 0 ? x - 16 : x + 1;
+    R(g, ax, base - 40, 15, 1, '#221d33'); R(g, side < 0 ? x - 16 : x + 15, base - 41, 1, 3, '#221d33');
+    drawBanner(g, side < 0 ? x - 15 : x + 2, base - 38, t, side);
     const f = 0.85 + 0.15 * Math.sin(t * 9 + x) * Math.sin(t * 3.7);
     glow(g, x, base - 48, 30, WARM, 0.42 * f); glow(g, x, base - 48, 9, '255,240,200', 0.5 * f);
     glow(g, x, base + 2, 30, WARM, 0.22 * f, 0.35);
@@ -792,6 +795,7 @@ addEventListener('keydown', e => {
   if (document.activeElement && document.activeElement.tagName === 'INPUT') return;
   const k = e.key;
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(k)) e.preventDefault();
+  if (uiOpen === 'angel') return;
   if (uiOpen === 'reveal') { if (['e', 'E', ' ', 'Enter', 'Escape'].includes(k) && !e.repeat && reveal && reveal.t > 2) endReveal(); return; }
   if (uiOpen === 'tut') { if (['e', 'E', ' ', 'Enter', 'ArrowRight'].includes(k) && !e.repeat) { e.preventDefault(); tutNext(); } return; }
   if (uiOpen) {
@@ -883,6 +887,7 @@ function update(dt) {
   }
   updateParticles(dt, current);
   updateReveal(dt);
+  updateAngel(dt);
 }
 
 // =====================================================================
@@ -930,7 +935,7 @@ function drawPlaque(g, s, t) {
   if (isFound) pmap(g, ['.y.', 'yyy', '.y.'], { y: '#ffd34d' }, x + w - 1, y - 3);
 }
 function drawPrompt(g, t) {
-  if (fadeTo || uiOpen) return;
+  if (fadeTo || uiOpen || angel) return;
   const it = nearest(); if (!it) return;
   const x = Math.round(player.x), y = Math.round(player.y - 36 + Math.sin(t * 5) * 1.2);
   R(g, x - 5, y, 11, 9, '#2a1426'); R(g, x - 4, y + 1, 9, 7, '#fff4e0'); R(g, x - 4, y + 7, 9, 1, '#d8c8b8'); P(g, x, y + 9, '#2a1426');
@@ -967,6 +972,7 @@ function render(t) {
   for (const p of burst) { g.globalAlpha = 1 - p.life / p.max; R(g, p.x, p.y, 2, 2, p.c); }
   g.globalAlpha = 1;
   g.drawImage(vignC, 0, 0);
+  drawAngel(g, t);
   drawPrompt(g, t);
   drawReveal(g, t);
   if (reveal) { for (const p of burst) { g.globalAlpha = 1 - p.life / p.max; R(g, p.x, p.y, 2, 2, p.c); } g.globalAlpha = 1; }
@@ -1169,12 +1175,106 @@ function drawReveal(g, t) {
   }
 }
 
-function say(text) { $('dialogText').textContent = text; $('dialog').classList.remove('hidden'); uiOpen = 'dialog'; }
+// =====================================================================
+//  Engel Stella – Begrüssung beim allerersten Start
+// =====================================================================
+const ANGEL_A = [
+  '......OOOOO......', '.....O.....O.....', '......OOOOO......', '......KKKKK......', '.....KHHHHHK.....', '....KHSSSSSHK....',
+  'WW..KHSESESHK..WW', 'WWW.KHSBSBSHK.WWW', '.WWWWKHSSSHKWWWW.', '.bWWWWKKKKKWWWWb.', '..bWWKwwwwwKWWb..', '...bbKwwwwwKbb...',
+  '....KwwwwwwwK....', '....KwvwwwvwK....', '...KwwvwwwvwwK...', '...KwwwwwwwwwK...', '..KwvwwwwwwwvwK..', '..KwwwwwwwwwwwK..', '...KKKKKKKKKKK...'];
+const ANGEL_B = ANGEL_A.slice();
+ANGEL_B[6] = '....KHSESESHK....'; ANGEL_B[7] = '....KHSBSBSHK....'; ANGEL_B[8] = '.WWWWKHSSSHKWWWW.';
+ANGEL_B[9] = 'WWWWWWKKKKKWWWWWW'; ANGEL_B[10] = 'WWbWWKwwwwwKWWbWW'; ANGEL_B[11] = 'bb.bbKwwwwwKbb.bb';
+const ANGEL_PAL = { O: '#ffe066', K: '#2a1426', H: '#ffcf5a', S: '#f7d6bc', E: '#2a1426', B: '#ffa0b8', w: '#fff8f0', v: '#d8d4f0', W: '#f4f8ff', b: '#b8c8f0' };
+const KEY = ['.OO......', 'O..OOOOOO', '.OO...O.O'];
+let angel = null;
+function angelTarget() { return { x: clamp(player.x + 26, 30, 450), y: clamp(player.y - 40, 40, 230) }; }
+function startAngel(done) {
+  angel = { x: 520, y: -30, phase: 'in', t: 0, done, keyT: -1, hasKey: true, trail: [] };
+  uiOpen = 'angel';
+}
+function angelSay(lines, then) {
+  if (!lines.length) { then && then(); return; }
+  sayThen(lines[0], () => angelSay(lines.slice(1), then), 'Engel Stella ✨');
+}
+function updateAngel(dt) {
+  if (!angel) return;
+  const a = angel; a.t += dt;
+  const tg = angelTarget();
+  if (a.phase === 'in') {
+    const u = clamp(a.t / 2.4, 0, 1), e = 1 - Math.pow(1 - u, 3);
+    a.x = lerp(520, tg.x, e) + Math.sin(u * 9) * 10 * (1 - u); a.y = lerp(-30, tg.y, e) - Math.sin(u * Math.PI) * 30;
+    if (u >= 1) {
+      a.phase = 'talk1'; player.dir = 'right';
+      angelSay([
+        `Ah, da bist du ja, Prinzessin ${CFG.name || 'Loulou'}! ✨`,
+        'Ich bin Stella, der Weihnachtsengel und die Hüterin dieses kleinen Marktes.',
+        'Jemand, der dich sehr, sehr gern hat, hat hier 24 Türchen für dich versteckt. Eines für jeden Tag bis Weihnachten.',
+        'Damit du sie öffnen kannst, bringe ich dir etwas Besonderes…'
+      ], () => { a.phase = 'key'; a.keyT = 0; uiOpen = 'angel'; });
+    }
+  } else if (a.phase === 'key') {
+    a.keyT += dt;
+    if (a.keyT > 1 && a.hasKey) { a.hasKey = false; spawnBurst(player.x, player.y - 14); try { chime(); } catch (e) {} }
+    if (a.keyT > 1.8) {
+      a.phase = 'talk2';
+      angelSay(['Der goldene Schlüssel! Mit ihm geht jeden Tag ein neues Türchen auf. 🗝️', 'Komm, ich zeige dir schnell, wie alles funktioniert!'],
+        () => { a.phase = 'tut'; openTutorial(() => {
+          a.phase = 'talk3';
+          angelSay(['Jetzt weisst du alles. Viel Spass beim Suchen, Prinzessin! Ich schaue ab und zu vorbei. 💫'], () => { a.phase = 'out'; a.t = 0; a.ox = a.x; a.oy = a.y; uiOpen = 'angel'; });
+        }, 1); });
+    }
+  } else if (a.phase === 'out') {
+    const u = clamp(a.t / 1.8, 0, 1), e = u * u;
+    a.x = lerp(a.ox, -40, e); a.y = lerp(a.oy, -40, e) + Math.sin(u * 10) * 6;
+    if (u >= 1) { const d = a.done; angel = null; uiOpen = null; try { localStorage.setItem('loulou_angel', '1'); } catch (e2) {} d && d(); return; }
+  } else if (a.phase !== 'tut') { a.x = lerp(a.x, tg.x, dt * 3); a.y = lerp(a.y, tg.y, dt * 3); }
+  if (Math.random() < 0.6) a.trail.push({ x: a.x + (Math.random() - 0.5) * 10, y: a.y + 14 + Math.random() * 4, life: 0 });
+  a.trail = a.trail.filter(p => (p.life += dt) < 0.9);
+}
+function drawAngel(g, t) {
+  if (!angel) return;
+  const a = angel, bob = Math.round(Math.sin(t * 3) * 2), x = Math.round(a.x - 8), y = Math.round(a.y - 10 + bob);
+  for (const p of a.trail) { g.globalAlpha = 1 - p.life / 0.9; P(g, p.x, p.y + p.life * 8, p.life < 0.3 ? '#fff4c0' : '#ffd98a'); }
+  g.globalAlpha = 1;
+  glow(g, a.x, a.y, 26, '255,240,200', 0.35); glow(g, a.x, y + 1, 8, GOLD, 0.5);
+  pmap(g, Math.floor(t * 6) % 2 ? ANGEL_B : ANGEL_A, ANGEL_PAL, x, y, a.x > player.x);
+  if (a.phase === 'key' || a.phase === 'talk1' || a.phase === 'in') {
+    let kx = a.x + (a.x > player.x ? -10 : 6), ky = a.y + 4;
+    if (a.phase === 'key') { const u = clamp(a.keyT / 1, 0, 1); kx = lerp(kx, player.x - 4, u); ky = lerp(ky, player.y - 16, u) - Math.sin(u * Math.PI) * 16; }
+    if (a.hasKey) { glow(g, kx + 4, ky + 1, 10, GOLD, 0.6 + 0.2 * Math.sin(t * 8)); pmap(g, KEY, { O: '#ffd34d' }, kx, ky); }
+  }
+}
+
+// =====================================================================
+//  Loulous Wappen (Fahnen an den Laternen)
+// =====================================================================
+const CREST_CROWN = ['y.y.y', 'yyyyy', 'yRyRy'];
+function drawBanner(g, x, top, t, side) {
+  R(g, x - 1, top - 2, 15, 2, '#1a1626'); P(g, x - 2, top - 2, '#ffd34d'); P(g, x + 14, top - 2, '#ffd34d');
+  const sway = Math.sin(t * 1.4 + x) * 1.2;
+  for (let j = 0; j < 22; j++) {
+    const off = Math.round(sway * j / 22), w = 13;
+    let x0 = x + off, x1 = x0 + w;
+    if (j >= 18) { const n = j - 17; for (let i = 0; i < w; i++) { if (Math.abs(i - 6) < n) continue; P(g, x0 + i, top + j, i === 0 || i === w - 1 ? '#ffd34d' : '#d0407e'); } continue; }
+    R(g, x0, top + j, w, 1, j % 2 ? '#e04a8a' : '#dd4688'); P(g, x0, top + j, '#ffd34d'); P(g, x1 - 1, top + j, '#ffd34d');
+    if (j === 1) R(g, x0 + 1, top + j, w - 2, 1, '#ff8cc6');
+  }
+  const ox = Math.round(sway * 0.3);
+  pmap(g, CREST_CROWN, { y: '#ffd34d', R: '#fff4fb' }, x + 4 + ox, top + 3);
+  txt(g, 'L', x + 5 + ox, top + 8, '#fff4e0', 1, '#8a1a4a');
+  pmap(g, ['x.x', 'xxx', '.x.'], { x: '#ffd34d' }, x + 5 + Math.round(sway * 0.6), top + 15);
+}
+
+let dialogCb = null;
+function say(text, name) { dialogCb = null; $('dialogText').textContent = text; $('dialogName').textContent = name || ''; $('dialogName').classList.toggle('hidden', !name); $('dialog').classList.remove('hidden'); uiOpen = 'dialog'; }
+function sayThen(text, cb, name) { say(text, name); dialogCb = cb; }
 function closeUI() {
   if (uiOpen === 'dialog') $('dialog').classList.add('hidden');
   if (uiOpen === 'modal') { $('modal').classList.add('hidden'); $('mBody').innerHTML = ''; }
   if (uiOpen === 'cal') $('cal').classList.add('hidden');
   uiOpen = null; for (const k in keys) keys[k] = false;
+  if (dialogCb) { const f = dialogCb; dialogCb = null; f(); }
 }
 $('dialog').addEventListener('click', closeUI);
 $('mClose').addEventListener('click', closeUI);
@@ -1270,7 +1370,7 @@ function showTut(step) {
   $('tutDots').innerHTML = TUT.map((_, i) => `<i class="${i === step ? 'on' : ''}"></i>`).join('');
   $('tutNext').textContent = step === TUT.length - 1 ? 'Los geht\'s! ✨' : 'Weiter ▸';
 }
-function openTutorial(then) { tutStep = 0; tutDone = then || null; showTut(0); $('tut').classList.remove('hidden'); uiOpen = 'tut'; }
+function openTutorial(then, from) { tutStep = from || 0; tutDone = then || null; showTut(tutStep); $('tut').classList.remove('hidden'); uiOpen = 'tut'; }
 function tutNext() {
   tutStep++;
   if (tutStep < TUT.length) { showTut(tutStep); return; }
@@ -1348,8 +1448,13 @@ go.addEventListener('click', async () => {
     else if (!found.has(unlocked)) say(`Türchen ${unlocked} ist heute irgendwo auf dem Markt versteckt.` + (hint ? '\n' + hint : ''));
     else say('Das heutige Türchen hast du schon gefunden. Bis morgen, Prinzessin! ♥');
   };
-  let seen = false; try { seen = localStorage.getItem('loulou_tut') === '1'; } catch (e) {}
-  setTimeout(() => { if (!seen || TEST && params.has('tutorial')) openTutorial(greet); else greet(); }, 400);
+  let seen = false, met = false; try { seen = localStorage.getItem('loulou_tut') === '1'; met = localStorage.getItem('loulou_angel') === '1'; } catch (e) {}
+  const replay = TEST && params.has('intro');
+  setTimeout(() => {
+    if (!met || replay) startAngel(greet);
+    else if (!seen || TEST && params.has('tutorial')) openTutorial(greet);
+    else greet();
+  }, 500);
 });
 
 // Für Tests von aussen
