@@ -18,7 +18,7 @@ function resize() {
   const si = (Math.floor(s) / s > 0.86) ? Math.floor(s) : s;
   wrap.style.width = W * si + 'px';
   wrap.style.height = H * si + 'px';
-  wrap.style.setProperty('--s', si / 2);
+  wrap.style.setProperty('--s', si * 0.8);
 }
 addEventListener('resize', resize); resize();
 
@@ -780,6 +780,7 @@ addEventListener('keydown', e => {
   if (document.activeElement && document.activeElement.tagName === 'INPUT') return;
   const k = e.key;
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(k)) e.preventDefault();
+  if (uiOpen === 'tut') { if (['e', 'E', ' ', 'Enter', 'ArrowRight'].includes(k) && !e.repeat) { e.preventDefault(); tutNext(); } return; }
   if (uiOpen) {
     if (['e', 'E', ' ', 'Enter', 'Escape'].includes(k) && !e.repeat) closeUI();
     return;
@@ -789,6 +790,7 @@ addEventListener('keydown', e => {
   if (k === 'Escape' && current !== market) leaveShop();
   if ((k === 'k' || k === 'K') && !e.repeat) openCalendar();
   if ((k === 'm' || k === 'M') && !e.repeat) toggleMusic();
+  if ((k === 'h' || k === 'H') && !e.repeat) openTutorial();
 });
 addEventListener('keyup', e => { keys[e.key] = false; });
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
@@ -890,29 +892,31 @@ function drawSteam(g, sc) {
 }
 function drawPlaque(g, s, t) {
   const isFound = found.has(s.day), open = s.day <= unlocked;
-  if (!open) return;
   const d = Math.hypot(player.x - s.px, player.y - (s.py + 20));
+  const str = String(s.day), w = txtW(str) + 6;
+  if (!open) {
+    const x = Math.round(s.px - w / 2), y = s.py;
+    g.globalAlpha = clamp(1.3 - d / 160, 0.55, 0.9);
+    R(g, x - 1, y - 1, w + 2, 9, '#6a5a6e'); R(g, x, y, w, 7, '#3a2c3c'); txt(g, str, x + 3, y + 1, '#a898aa');
+    pmap(g, ['.kk.', 'k..k', 'kkkk', 'kLkk', 'kkkk'], { k: '#c8b8c8', L: '#3a2c3c' }, x + w - 2, y - 4);
+    g.globalAlpha = 1; return;
+  }
   const bob = isFound ? 0 : Math.round(Math.sin(t * 3 + s.day) * 1.2);
-  const str = String(s.day), w = txtW(str) + 6, x = Math.round(s.px - w / 2), y = s.py + bob;
-  let a = isFound ? 0.85 : clamp(1.7 - d / 120, 0, 1);
+  const x = Math.round(s.px - w / 2), y = s.py + bob;
   if (!isFound) {
     const tw = 0.5 + 0.5 * Math.sin(t * 4 + s.day * 1.3);
     glow(g, s.px, y + 4, 14, GOLD, 0.3 + tw * 0.3);
     for (let i = 0; i < 3; i++) { const ang = t * 1.6 + i * 2.1 + s.day, rr = 9 + Math.sin(t * 2 + i) * 2; const sa = 0.5 + 0.5 * Math.sin(t * 5 + i * 2); g.globalAlpha = sa; P(g, s.px + Math.cos(ang) * rr, y + 4 + Math.sin(ang) * rr * 0.7, i % 2 ? '#ffd98a' : '#fff4e0'); }
     g.globalAlpha = 1;
   }
-  if (a <= 0.02) return;
-  g.globalAlpha = a;
   R(g, x - 1, y - 1, w + 2, 9, '#ffd34d'); R(g, x, y, w, 7, isFound ? '#2f6b3f' : '#b8283a');
   R(g, x, y, w, 1, isFound ? '#4a9a5e' : '#e04a5a');
   txt(g, str, x + 3, y + 1, '#fff4e0');
   if (isFound) pmap(g, ['.y.', 'yyy', '.y.'], { y: '#ffd34d' }, x + w - 1, y - 3);
-  g.globalAlpha = 1;
 }
 function drawPrompt(g, t) {
   if (fadeTo || uiOpen) return;
   const it = nearest(); if (!it) return;
-  if (it.kind === 'spot' && it.spot.day > unlocked) return;
   const x = Math.round(player.x), y = Math.round(player.y - 36 + Math.sin(t * 5) * 1.2);
   R(g, x - 5, y, 11, 9, '#2a1426'); R(g, x - 4, y + 1, 9, 7, '#fff4e0'); R(g, x - 4, y + 7, 9, 1, '#d8c8b8'); P(g, x, y + 9, '#2a1426');
   txt(g, 'E', x - 1, y + 2, '#b8283a');
@@ -1021,11 +1025,56 @@ function openCalendar() {
   }
   $('cal').classList.remove('hidden'); uiOpen = 'cal';
 }
+const PORTRAIT = [
+  '........Y...Y...Y........', '........YY.YYY.YY........', '........YYYYRYYYY........', '.......KyyyyyyyyyK.......', '......KHHHHHGHHHHHK......',
+  '.....KHHhHHHGHHHhHHK.....', '....KHHhHHHSGSHHHhHHK....', '....KHHHHSSSSSSSHHHHK....', '...KHHHHSSSSSSSSSHHHHK...', '...KHHHSSSSSSSSSSSHHHK...',
+  '...KHHHSSKKSSSKKSSHHHK...', '...KHHHSSWESSSWESSHHHK...', '...KHHHSSEESSSEESSHHHK...', '...KHHHSBBSSSSSBBSHHHK...', '...KHHHSSSSSsSSSSSHHHK...',
+  '...KHHHHSSSMMMSSSHHHHK...', '...KHHHHHSSSSSSSHHHHHK...', '..KHHHHHHGSSSSSGHHHHHHK..', '..KHHHHhHHGSSSGHHhHHHHK..', '..KHHHhHHLLLSLLLHHhHHHK..',
+  '.KHHHHHHPPPLLLPPPHHHHHHK.', '.KHHhHHPPPPPLPPPPPHHhHHK.', '.KHHHHPPpPPPPPPPpPPHHHHK.', 'KHHHGPPPpPPPPPPPpPPPGHHHK', 'KHHGPPPPPPPPPPPPPPPPPGHHK'];
+function drawPortrait(c) { const g = c.getContext('2d'); g.clearRect(0, 0, 25, 25); pmap(g, PORTRAIT, Object.assign({}, PAL_L, { W: '#ffffff', E: '#3f8a9a', M: '#e8607e' }), 0, 0); }
+drawPortrait($('portrait'));
+$('hudName').textContent = CFG.name || 'Loulou';
+const stepper = $('stepper');
+for (let d = 1; d <= 24; d++) {
+  if (d > 1) stepper.appendChild(el('i', { class: 'ln' }));
+  stepper.appendChild(el('i', { class: 'st' + (d === 24 ? ' s24' : ''), title: d + '. Dezember' }));
+}
 function updateHUD() {
   const n = [...found].filter(d => d <= 24).length;
   $('hudDate').textContent = unlocked === 0 ? 'Bald geht\'s los!' : (unlocked >= 24 && !TEST && today.m !== 12 ? 'Frohe Weihnachten!' : `${unlocked}. Dezember`) + (TEST ? ' (Test)' : '');
-  $('hudFound').textContent = `🎁 ${n} / ${Math.max(unlocked, 0)} gefunden`;
+  $('stepCount').textContent = `${n} / 24`;
+  const sts = stepper.querySelectorAll('.st'), lns = stepper.querySelectorAll('.ln');
+  sts.forEach((e, i) => { const d = i + 1; e.classList.remove('found', 'open', 'today'); if (found.has(d)) e.classList.add('found'); else if (d === unlocked) e.classList.add('today'); else if (d < unlocked) e.classList.add('open'); });
+  lns.forEach((e, i) => e.classList.toggle('done', found.has(i + 1) && found.has(i + 2)));
 }
+$('hudCenter').addEventListener('click', () => { if (started && !uiOpen) openCalendar(); });
+
+// ---------- Tutorial
+const TUT = [
+  { icon: 'portrait', title: () => `Hallo, Prinzessin ${CFG.name || 'Loulou'}!`, text: 'Willkommen auf deinem eigenen Weihnachtsmarkt. Das bist du, mit Krone und rosa Kleid! 👑' },
+  { icon: '<kbd>←</kbd><kbd>↑</kbd><kbd>↓</kbd><kbd>→</kbd>', title: 'Herumlaufen', text: 'Mit den Pfeiltasten spazierst du über den Markt und in die Läden hinein.' },
+  { icon: '<kbd>E</kbd>', title: 'Anschauen', text: 'Erscheint über deinem Kopf ein kleines E, kannst du mit der Taste E (oder der Leertaste) etwas anschauen, eine Tür öffnen oder mit jemandem reden.' },
+  { icon: '🎁', title: '24 Türchen', text: 'Überall auf dem Markt sind 24 Nummern versteckt. Jeden Tag geht eine neue auf: Sie glitzert golden. Die anderen sind noch mit einem Schloss verschlossen.' },
+  { icon: '🐈', title: 'Ein kleiner Tipp', text: 'In jedem Laden schläft eine Katze. Weck sie mit E. Sie verrät dir, ob dort heute etwas versteckt ist.' },
+  { icon: '<kbd>K</kbd><kbd>M</kbd><kbd>H</kbd>', title: 'Und sonst', text: 'K öffnet deinen Kalender mit allen gefundenen Türchen, M schaltet die Musik ein oder aus, und H zeigt diese Hilfe nochmals.\nViel Spass beim Suchen! ✨' }
+];
+let tutStep = 0, tutDone = null;
+function showTut(step) {
+  const s = TUT[step], ic = $('tutIcon'); ic.innerHTML = '';
+  if (s.icon === 'portrait') { const c = el('canvas', { width: 25, height: 25 }); drawPortrait(c); ic.appendChild(c); } else ic.innerHTML = s.icon;
+  $('tutTitle').textContent = typeof s.title === 'function' ? s.title() : s.title;
+  $('tutText').textContent = s.text;
+  $('tutDots').innerHTML = TUT.map((_, i) => `<i class="${i === step ? 'on' : ''}"></i>`).join('');
+  $('tutNext').textContent = step === TUT.length - 1 ? 'Los geht\'s! ✨' : 'Weiter ▸';
+}
+function openTutorial(then) { tutStep = 0; tutDone = then || null; showTut(0); $('tut').classList.remove('hidden'); uiOpen = 'tut'; }
+function tutNext() {
+  tutStep++;
+  if (tutStep < TUT.length) { showTut(tutStep); return; }
+  $('tut').classList.add('hidden'); uiOpen = null; try { localStorage.setItem('loulou_tut', '1'); } catch (e) {}
+  const f = tutDone; tutDone = null; if (f) f();
+}
+$('tutNext').addEventListener('click', tutNext);
 
 // =====================================================================
 //  Musik (kleine Spieluhr mit «Stille Nacht»)
@@ -1091,11 +1140,13 @@ go.addEventListener('click', async () => {
   started = true; updateHUD();
   try { toggleMusic(); } catch (e) {}
   const hint = (CFG.hinweise || {})[unlocked];
-  setTimeout(() => {
-    if (unlocked === 0) say('Willkommen auf dem Weihnachtsmarkt, Prinzessin! Das erste Türchen öffnet sich am 1. Dezember. ✨');
-    else if (!found.has(unlocked)) say(`Willkommen zurück, Prinzessin ${CFG.name || 'Loulou'}! Türchen ${unlocked} ist heute irgendwo auf dem Markt versteckt.` + (hint ? '\n' + hint : ''));
-    else say(`Hallo Prinzessin! Das heutige Türchen hast du schon gefunden. Bis morgen! ♥`);
-  }, 400);
+  const greet = () => {
+    if (unlocked === 0) say('Das erste Türchen öffnet sich am 1. Dezember. Bis dahin kannst du dich schon mal umschauen! ✨');
+    else if (!found.has(unlocked)) say(`Türchen ${unlocked} ist heute irgendwo auf dem Markt versteckt.` + (hint ? '\n' + hint : ''));
+    else say('Das heutige Türchen hast du schon gefunden. Bis morgen, Prinzessin! ♥');
+  };
+  let seen = false; try { seen = localStorage.getItem('loulou_tut') === '1'; } catch (e) {}
+  setTimeout(() => { if (!seen || TEST && params.has('tutorial')) openTutorial(greet); else greet(); }, 400);
 });
 
 // Für Tests von aussen

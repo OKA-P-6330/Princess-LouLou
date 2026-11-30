@@ -15,9 +15,32 @@
   <canvas id="game" width="480" height="270"></canvas>
 
   <div id="hud" class="hidden">
-    <div id="hudLeft">✦ <span id="hudDate"></span></div>
-    <div id="hudRight"><span id="hudFound"></span></div>
-    <div id="hudKeys">Pfeiltasten: laufen &nbsp;·&nbsp; E / Leertaste: anschauen &nbsp;·&nbsp; K: Kalender &nbsp;·&nbsp; M: Musik</div>
+    <div id="hudLeft">
+      <canvas id="portrait" width="25" height="25"></canvas>
+      <div class="pName"><small>Prinzessin</small><b id="hudName">Loulou</b></div>
+    </div>
+    <div id="hudCenter">
+      <div class="stepLabel">Adventsreise <b id="stepCount">0 / 24</b></div>
+      <div id="stepper"></div>
+    </div>
+    <div id="hudRight"><div id="hudDate"></div><div class="calBtn">📅 Kalender</div></div>
+    <div id="hudKeys">
+      <span><kbd>←</kbd><kbd>↑</kbd><kbd>↓</kbd><kbd>→</kbd> laufen</span>
+      <span><kbd>E</kbd> anschauen</span>
+      <span><kbd>K</kbd> Kalender</span>
+      <span><kbd>M</kbd> Musik</span>
+      <span><kbd>H</kbd> Hilfe</span>
+    </div>
+  </div>
+
+  <div id="tut" class="hidden">
+    <div class="card tutCard">
+      <div id="tutIcon" class="tutIcon"></div>
+      <h2 id="tutTitle"></h2>
+      <p id="tutText"></p>
+      <div id="tutDots"></div>
+      <button id="tutNext" class="btn">Weiter ▸</button>
+    </div>
   </div>
 
   <div id="dialog" class="hidden"><div id="dialogText"></div><div class="next">E ▸</div></div>

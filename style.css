@@ -9,11 +9,45 @@ body { display: flex; align-items: center; justify-content: center; font-family:
 
 /* HUD */
 #hud { position: absolute; inset: 0; pointer-events: none; font-size: calc(var(--s) * 5.5px); text-shadow: 0 calc(var(--s)*1px) 0 #1a0d14; }
-#hudLeft, #hudRight { position: absolute; top: calc(var(--s) * 4px); padding: calc(var(--s)*2px) calc(var(--s)*4px);
-  background: rgba(20, 10, 22, .55); border: calc(var(--s)*1px) solid rgba(255, 200, 120, .35); border-radius: calc(var(--s)*2px); }
-#hudLeft { left: calc(var(--s) * 4px); }
-#hudRight { right: calc(var(--s) * 4px); pointer-events: auto; cursor: pointer; }
-#hudKeys { position: absolute; bottom: calc(var(--s) * 2px); width: 100%; text-align: center; font-size: calc(var(--s) * 4.2px); opacity: .55; }
+.panel, #hudLeft, #hudRight, #hudCenter { background: rgba(20, 10, 22, .7); border: calc(var(--s)*1px) solid rgba(255, 200, 120, .45); border-radius: calc(var(--s)*3px);
+  box-shadow: 0 0 calc(var(--s)*8px) rgba(255, 160, 80, .15); }
+#hudLeft { position: absolute; left: calc(var(--s) * 5px); top: calc(var(--s) * 5px); display: flex; align-items: center; gap: calc(var(--s)*4px); padding: calc(var(--s)*2px) calc(var(--s)*7px) calc(var(--s)*2px) calc(var(--s)*2px); }
+#portrait { width: calc(var(--s) * 25px * 1.4); height: calc(var(--s) * 25px * 1.4); image-rendering: pixelated; border-radius: calc(var(--s)*2px);
+  background: radial-gradient(circle at 50% 40%, #ffb3d9, #b23a7a 75%); border: calc(var(--s)*1px) solid #ffd98a; }
+.pName { display: flex; flex-direction: column; line-height: 1.05; }
+.pName small { font-size: calc(var(--s) * 4.5px); color: #ffb0dc; }
+.pName b { font-size: calc(var(--s) * 8px); color: #ffd98a; }
+#hudCenter { position: absolute; left: 50%; transform: translateX(-50%); top: calc(var(--s) * 5px); padding: calc(var(--s)*3px) calc(var(--s)*6px) calc(var(--s)*4px); text-align: center; pointer-events: auto; cursor: pointer; }
+.stepLabel { font-size: calc(var(--s) * 5px); margin-bottom: calc(var(--s)*2.5px); color: #ffeccc; }
+.stepLabel b { color: #ffd98a; }
+#stepper { display: flex; align-items: center; }
+#stepper .st { width: calc(var(--s)*6px); height: calc(var(--s)*6px); border-radius: 50%; background: #3a2434; border: calc(var(--s)*1px) solid #5a3a4c; flex: none; }
+#stepper .ln { width: calc(var(--s)*2.2px); height: calc(var(--s)*1px); background: #5a3a4c; flex: none; }
+#stepper .ln.done { background: #ffd34d; }
+#stepper .st.open { border-color: #ff9ccf; background: #5a2440; }
+#stepper .st.today { border-color: #ff9ccf; background: #ff5aa8; animation: pulse 1.2s ease-in-out infinite; }
+#stepper .st.found { background: #ffd34d; border-color: #fff2b8; box-shadow: 0 0 calc(var(--s)*3px) #ffb84a; }
+#stepper .st.s24 { border-radius: 1px; transform: rotate(45deg); }
+@keyframes pulse { 50% { box-shadow: 0 0 calc(var(--s)*5px) #ff5aa8; transform: scale(1.25); } }
+#hudRight { position: absolute; right: calc(var(--s) * 5px); top: calc(var(--s) * 5px); padding: calc(var(--s)*3px) calc(var(--s)*6px); text-align: right; pointer-events: auto; cursor: pointer; }
+#hudDate { font-size: calc(var(--s) * 6px); color: #ffd98a; }
+.calBtn { font-size: calc(var(--s) * 4.6px); opacity: .85; margin-top: calc(var(--s)*1px); }
+#hudKeys { position: absolute; bottom: calc(var(--s) * 4px); left: 50%; transform: translateX(-50%); display: flex; gap: calc(var(--s)*9px); white-space: nowrap;
+  padding: calc(var(--s)*3px) calc(var(--s)*9px); background: rgba(20, 10, 22, .72); border: calc(var(--s)*1px) solid rgba(255, 200, 120, .35); border-radius: calc(var(--s)*3px);
+  font-size: calc(var(--s) * 6px); transition: opacity .6s; }
+kbd { display: inline-block; min-width: calc(var(--s)*8px); padding: 0 calc(var(--s)*2px); margin-right: calc(var(--s)*1px); text-align: center; font-family: inherit;
+  background: #fff4e0; color: #2a1426; border-radius: calc(var(--s)*1.5px); border-bottom: calc(var(--s)*1.5px) solid #c8a88a; text-shadow: none; font-size: calc(var(--s) * 5px); line-height: 1.4; }
+
+/* Tutorial */
+#tut { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(5, 3, 12, .45); }
+.tutCard { width: min(60%, calc(var(--s)*240px)); }
+.tutIcon { font-size: calc(var(--s)*14px); min-height: calc(var(--s)*18px); display: flex; justify-content: center; align-items: center; gap: calc(var(--s)*2px); }
+.tutIcon kbd { font-size: calc(var(--s)*9px); min-width: calc(var(--s)*13px); }
+.tutIcon canvas { width: calc(var(--s)*25px*2); height: calc(var(--s)*25px*2); image-rendering: pixelated; border-radius: calc(var(--s)*3px); background: radial-gradient(circle at 50% 40%, #ffb3d9, #b23a7a 75%); border: calc(var(--s)*1px) solid #ffd98a; }
+#tutText { font-size: calc(var(--s) * 7px); line-height: 1.45; margin: calc(var(--s)*3px) 0; }
+#tutDots { display: flex; justify-content: center; gap: calc(var(--s)*3px); margin-top: calc(var(--s)*3px); }
+#tutDots i { width: calc(var(--s)*3px); height: calc(var(--s)*3px); border-radius: 50%; background: #5a3a4c; }
+#tutDots i.on { background: #ffd34d; }
 
 /* Dialog */
 #dialog { position: absolute; left: 10%; right: 10%; bottom: calc(var(--s) * 12px); padding: calc(var(--s)*6px) calc(var(--s)*9px);
