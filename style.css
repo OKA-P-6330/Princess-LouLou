@@ -114,3 +114,26 @@ kbd { display: inline-block; min-width: calc(var(--s)*8px); padding: 0 calc(var(
 
 #dialogName { position: absolute; top: calc(var(--s) * -7px); left: calc(var(--s) * 8px); padding: calc(var(--s)*1.5px) calc(var(--s)*6px);
   background: #fff4e0; color: #8a1a4a; border: calc(var(--s)*1.5px) solid #e8b45a; border-radius: calc(var(--s)*2px); font-size: calc(var(--s) * 5.5px); font-weight: 700; }
+
+/* Weiterlesen-Hinweis */
+#mCard { scroll-behavior: smooth; }
+.more { position: sticky; bottom: calc(var(--s) * -10px); margin: calc(var(--s)*-14px) calc(var(--s)*-14px) calc(var(--s)*-10px); padding: calc(var(--s)*14px) 0 calc(var(--s)*4px);
+  background: linear-gradient(rgba(29,15,25,0), #1d0f19 65%); cursor: pointer; pointer-events: auto; }
+.more span { display: inline-block; padding: calc(var(--s)*1.5px) calc(var(--s)*7px); border-radius: calc(var(--s)*6px); background: #ffcf6e; color: #2a1206;
+  font-size: calc(var(--s) * 5.2px); box-shadow: 0 0 calc(var(--s)*6px) rgba(255, 200, 110, .6); animation: nudge 1.1s ease-in-out infinite; }
+@keyframes nudge { 50% { transform: translateY(calc(var(--s) * 2.5px)); } }
+#mCard::-webkit-scrollbar { width: calc(var(--s) * 3px); }
+#mCard::-webkit-scrollbar-thumb { background: #e8b45a; border-radius: 9px; }
+#mCard::-webkit-scrollbar-track { background: transparent; }
+
+/* Königliche Schriftrolle */
+#mCard.scroll { background: linear-gradient(90deg, #e6cf9e, #f6e7c4 12%, #fbf0d6 50%, #f6e7c4 88%, #e6cf9e); color: #4a2414; border-color: #8a5a2a;
+  box-shadow: 0 0 0 calc(var(--s)*2px) #5a3418, 0 0 calc(var(--s)*40px) rgba(255, 190, 110, .4); font-family: Georgia, 'Times New Roman', serif; }
+#mCard.scroll h2 { color: #8a1a2a; font-family: 'Pixelify Sans', ui-monospace, monospace; }
+#mCard.scroll .cardHead span { background: #8a1a2a; }
+#mCard.scroll #mBody p { font-size: calc(var(--s) * 7px); line-height: 1.55; }
+#mCard.scroll #mBody p::first-letter { font-size: 1.8em; color: #8a1a2a; font-weight: 700; }
+#mCard.scroll #mBody img { border-color: #8a5a2a; }
+#mCard.scroll .more { background: linear-gradient(rgba(251,240,214,0), #fbf0d6 65%); }
+#mCard.scroll::after { content: '❦ 👑 ❦'; display: block; margin-top: calc(var(--s)*4px); color: #8a1a2a; font-size: calc(var(--s)*7px); }
+#mCard.scroll::-webkit-scrollbar-thumb { background: #8a5a2a; }

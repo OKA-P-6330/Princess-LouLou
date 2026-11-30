@@ -798,6 +798,8 @@ addEventListener('keydown', e => {
   if (uiOpen === 'angel') return;
   if (uiOpen === 'reveal') { if (['e', 'E', ' ', 'Enter', 'Escape'].includes(k) && !e.repeat && reveal && reveal.t > 2) endReveal(); return; }
   if (uiOpen === 'tut') { if (['e', 'E', ' ', 'Enter', 'ArrowRight'].includes(k) && !e.repeat) { e.preventDefault(); tutNext(); } return; }
+  if (uiOpen === 'modal' && (k === 'ArrowDown' || k === 'ArrowUp')) { $('mCard').scrollBy({ top: (k === 'ArrowDown' ? 1 : -1) * $('mCard').clientHeight * 0.4, behavior: 'smooth' }); return; }
+  if (uiOpen === 'modal' && (k === ' ' || k === 'e' || k === 'E' || k === 'Enter') && !e.repeat && moreBelow()) { $('mCard').scrollBy({ top: $('mCard').clientHeight * 0.6, behavior: 'smooth' }); return; }
   if (uiOpen) {
     if (['e', 'E', ' ', 'Enter', 'Escape'].includes(k) && !e.repeat) closeUI();
     return;
@@ -1291,16 +1293,23 @@ async function loadDoor(day) {
   doorCache[day] = data; return data;
 }
 function el(tag, attrs = {}, text) { const e = document.createElement(tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (text != null) e.textContent = text; return e; }
+function moreBelow() { const c = $('mCard'); return c.scrollHeight - c.scrollTop - c.clientHeight > 6; }
+function updateMore() { $('mMore').classList.toggle('hidden', !moreBelow()); }
+$('mCard').addEventListener('scroll', updateMore);
+addEventListener('resize', updateMore);
+$('mMore').addEventListener('click', () => $('mCard').scrollBy({ top: $('mCard').clientHeight * 0.6, behavior: 'smooth' }));
 async function openDoor(day) {
   if (uiOpen) closeUI();
   $('mNum').textContent = `${day}. Dezember`;
   $('mTitle').textContent = 'Wird geöffnet…';
   const body = $('mBody'); body.innerHTML = '';
+  $('mCard').classList.remove('scroll'); $('mCard').scrollTop = 0; $('mMore').classList.add('hidden');
   $('modal').classList.remove('hidden'); uiOpen = 'modal';
   try {
     const d = await loadDoor(day);
     $('mTitle').textContent = d.title || `Türchen ${day}`;
-    if (d.image) body.appendChild(el('img', { src: d.image, alt: '' }));
+    if (d.style === 'scroll' || /📜|Erlass/.test(d.title || '')) $('mCard').classList.add('scroll');
+    if (d.image) { const im = el('img', { src: d.image, alt: '' }); im.addEventListener('load', updateMore); body.appendChild(im); }
     if (d.video) { const v = el('video', { src: d.video, controls: '' }); body.appendChild(v); }
     if (d.audio) body.appendChild(el('audio', { src: d.audio, controls: '' }));
     if (d.text) body.appendChild(el('p', {}, d.text));
@@ -1310,6 +1319,7 @@ async function openDoor(day) {
       body.appendChild(a);
     }
     if (d.link) { const a = el('a', { href: d.link, target: '_blank', rel: 'noopener', class: 'btn pink' }, d.linkLabel || 'Öffnen ✨'); body.appendChild(el('div')).appendChild(a); }
+    requestAnimationFrame(updateMore); setTimeout(updateMore, 400);
   } catch (e) {
     $('mTitle').textContent = `Türchen ${day}`;
     body.appendChild(el('p', {}, e.message === 'missing'
