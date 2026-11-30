@@ -123,6 +123,13 @@ const FEET = { stand: '.....FF.FF.....', a: '.....FF..FF....', b: '....FF..FF...
 const FEET_S = { stand: '.....FF.FF.....', a: '....FF....FF...', b: '......FFFF.....' };
 
 const player = { x: 240, y: 228, dir: 'down', moving: false, anim: 0, trail: 0 };
+const PAL_GLAM = Object.assign({}, PAL_L, { H: '#f6d68e', h: '#fff6d8', G: '#d9a45a' });
+const curlCache = new Map();
+function curly(rows) {
+  if (curlCache.has(rows)) return curlCache.get(rows);
+  const out = rows.map((r, j) => j < 3 ? r : r.split('').map((c, i) => c === 'H' && (i + j * 2) % 5 === 0 ? 'h' : (c === 'H' && (i + j * 2) % 5 === 2 ? 'G' : c)).join(''));
+  curlCache.set(rows, out); return out;
+}
 function drawPlayer(g, t) {
   const x = Math.round(player.x - 7), bob = player.moving ? (Math.floor(player.anim * 8) % 2) : 0;
   const y = Math.round(player.y - 22) - bob;
@@ -133,8 +140,13 @@ function drawPlayer(g, t) {
   if (player.dir === 'up') { rows = L_UP; feet = FEET[fk]; }
   else if (player.dir === 'down') { rows = L_DOWN; feet = FEET[fk]; }
   else { rows = L_SIDE; flip = player.dir === 'left'; feet = FEET_S[fk]; }
-  pmap(g, rows, PAL_L, x, y, flip);
+  const glam = found.has(24);
+  pmap(g, glam ? curly(rows) : rows, glam ? PAL_GLAM : PAL_L, x, y, flip);
   pmap(g, [feet], PAL_L, x, y + 21 + bob, flip);
+  if (glam) {
+    for (let i = 0; i < 2; i++) { const ph = (t * 0.9 + i * 0.5) % 1; if (ph < 0.25) { const sx = x + (i ? 2 : 11) + (flip ? 1 : 0), sy = y + 6 + i * 5; g.globalAlpha = 1 - ph * 4; P(g, sx, sy, '#ffffff'); P(g, sx - 1, sy, '#ffe8f4'); P(g, sx + 1, sy, '#ffe8f4'); P(g, sx, sy - 1, '#ffe8f4'); P(g, sx, sy + 1, '#ffe8f4'); g.globalAlpha = 1; } }
+    glow(g, player.x, y + 10, 10, '255,220,200', 0.12);
+  }
   // Krone funkelt
   const tw = Math.sin(t * 3.1) * 0.5 + 0.5;
   glow(g, player.x + (flip ? -1 : (player.dir === 'right' ? 1 : 0)), y + 1, 6, GOLD, 0.25 + tw * 0.2);
@@ -780,6 +792,7 @@ addEventListener('keydown', e => {
   if (document.activeElement && document.activeElement.tagName === 'INPUT') return;
   const k = e.key;
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(k)) e.preventDefault();
+  if (uiOpen === 'reveal') { if (['e', 'E', ' ', 'Enter', 'Escape'].includes(k) && !e.repeat && reveal && reveal.t > 2) endReveal(); return; }
   if (uiOpen === 'tut') { if (['e', 'E', ' ', 'Enter', 'ArrowRight'].includes(k) && !e.repeat) { e.preventDefault(); tutNext(); } return; }
   if (uiOpen) {
     if (['e', 'E', ' ', 'Enter', 'Escape'].includes(k) && !e.repeat) closeUI();
@@ -830,7 +843,8 @@ function interact() {
     } else {
       const first = !found.has(s.day);
       found.add(s.day); saveFound(); updateHUD();
-      if (first) { spawnBurst(s.px, s.py + 4); chime(); setTimeout(() => openDoor(s.day), 700); }
+      if (first && s.day === 24) { startReveal(); }
+      else if (first) { spawnBurst(s.px, s.py + 4); chime(); setTimeout(() => openDoor(s.day), 700); }
       else openDoor(s.day);
     }
   }
@@ -868,6 +882,7 @@ function update(dt) {
     }
   }
   updateParticles(dt, current);
+  updateReveal(dt);
 }
 
 // =====================================================================
@@ -953,6 +968,8 @@ function render(t) {
   g.globalAlpha = 1;
   g.drawImage(vignC, 0, 0);
   drawPrompt(g, t);
+  drawReveal(g, t);
+  if (reveal) { for (const p of burst) { g.globalAlpha = 1 - p.life / p.max; R(g, p.x, p.y, 2, 2, p.c); } g.globalAlpha = 1; }
   if (fade > 0) { g.globalAlpha = clamp(fade, 0, 1); R(g, 0, 0, W, H, '#05030c'); g.globalAlpha = 1; }
 }
 
@@ -967,6 +984,191 @@ requestAnimationFrame(loop);
 // =====================================================================
 //  UI: Dialog, Türchen, Kalender
 // =====================================================================
+// =====================================================================
+//  Gutschein-Icons (24 × 24 Pixel)
+// =====================================================================
+const ICONS = {
+  spiele(g) {
+    R(g, 3, 6, 10, 14, '#2a1426'); R(g, 4, 7, 8, 12, '#d8344c'); ell(g, 8, 13, 3, 4, '#fff4e0'); txt(g, '1', 7, 11, '#d8344c');
+    R(g, 9, 4, 10, 14, '#2a1426'); R(g, 10, 5, 8, 12, '#3a6ab8'); ell(g, 14, 11, 3, 4, '#fff4e0'); txt(g, '+', 13, 9, '#3a6ab8');
+    R(g, 14, 15, 8, 8, '#2a1426'); R(g, 15, 16, 6, 6, '#fff4e0'); P(g, 16, 17, '#2a1426'); P(g, 18, 19, '#2a1426'); P(g, 20, 21, '#2a1426'); P(g, 20, 17, '#2a1426'); P(g, 16, 21, '#2a1426');
+    circ(g, 5, 20, 2, '#8a4a22'); P(g, 4, 19, '#c88a50');
+  },
+  wald(g) {
+    R(g, 0, 18, 24, 6, '#e6eaff'); R(g, 0, 18, 24, 1, '#ffffff');
+    const pine = (x, y, s) => { for (let i = 0; i < s; i++) { R(g, x - Math.floor(i / 2), y + i, Math.floor(i / 2) * 2 + 1, 1, i % 4 === 0 ? '#e6eaff' : '#2d6a4a'); } R(g, x - 1, y + s, 2, 3, '#5a321c'); };
+    pine(7, 3, 15); pine(17, 6, 12);
+    for (const [x, y] of [[2, 3], [12, 2], [21, 4], [14, 12], [3, 12]]) P(g, x, y, '#ffffff');
+  },
+  kaffee(g) {
+    R(g, 4, 10, 13, 11, '#2a1426'); R(g, 5, 10, 11, 10, '#fff4e0'); R(g, 5, 10, 11, 2, '#8a4a22'); pmap(g, ['x.x', 'xxx', '.x.'], { x: '#f3d9b8' }, 9, 10);
+    R(g, 16, 12, 4, 6, '#2a1426'); R(g, 17, 13, 2, 4, '#fff4e0'); R(g, 3, 21, 16, 2, '#c8924a');
+    for (const x of [7, 11, 14]) { P(g, x, 7, '#e8e4f8'); P(g, x + 1, 5, '#e8e4f8'); P(g, x, 3, '#e8e4f8'); }
+  },
+  brunch(g) {
+    ell(g, 12, 19, 11, 3, '#e8e4f8'); ell(g, 12, 18, 10, 2, '#ffffff');
+    R(g, 3, 9, 8, 8, '#2a1426'); R(g, 4, 9, 6, 7, '#fff4e0'); R(g, 4, 9, 6, 2, '#8a4a22'); R(g, 10, 11, 2, 3, '#2a1426');
+    P(g, 6, 6, '#e8e4f8'); P(g, 7, 4, '#e8e4f8');
+    for (let i = 0; i < 9; i++) { const h = 4 - Math.abs(i - 4) * 0.6; R(g, 13 + i, 16 - h, 1, h + 1, i % 2 ? '#d89a40' : '#f0c060'); }
+    R(g, 13, 16, 9, 1, '#a0602e');
+  },
+  therme(g) {
+    R(g, 1, 12, 22, 11, '#2a1426'); R(g, 2, 13, 20, 9, '#4ab8d8'); for (let x = 2; x < 22; x++) P(g, x, 14 + (x % 4 < 2 ? 0 : 1), '#a8ecff'); for (let x = 3; x < 21; x += 3) P(g, x, 18 + (x % 2), '#7ad8f0');
+    for (const x of [6, 12, 18]) for (let y = 2; y < 11; y++) P(g, x + (Math.floor(y / 2) % 2 ? 1 : 0), y, 'rgba(255,255,255,.85)');
+    R(g, 15, 9, 5, 3, '#f7cfb0'); circ(g, 17, 8, 2, '#f0cd82');
+  },
+  malen(g) {
+    ell(g, 11, 13, 10, 8, '#2a1426'); ell(g, 11, 13, 9, 7, '#e8c890'); circ(g, 15, 16, 2, '#2a1426');
+    for (const [x, y, c] of [[6, 10, '#d8344c'], [10, 8, '#ffd34d'], [15, 9, '#3a6ab8'], [6, 15, '#2f6b3f'], [10, 17, '#ff8cc6']]) circ(g, x, y, 1, c);
+    for (let i = 0; i < 9; i++) P(g, 14 + i, 13 - i, '#8a4a22'); R(g, 22, 3, 1, 1, '#2a1426'); P(g, 13, 14, '#ff8cc6'); P(g, 14, 14, '#ff8cc6');
+  },
+  eislauf(g) {
+    R(g, 6, 3, 8, 10, '#2a1426'); R(g, 7, 4, 6, 9, '#fff4e0'); for (let y = 5; y < 12; y += 2) { P(g, 9, y, '#d8344c'); P(g, 11, y, '#d8344c'); }
+    R(g, 6, 12, 14, 5, '#2a1426'); R(g, 7, 13, 12, 3, '#fff4e0'); R(g, 7, 17, 2, 2, '#8a8aa0'); R(g, 16, 17, 2, 2, '#8a8aa0');
+    R(g, 4, 19, 17, 2, '#c8d0ff'); P(g, 21, 18, '#c8d0ff'); P(g, 3, 20, '#ffffff');
+  },
+  kuchen(g) {
+    R(g, 3, 11, 18, 10, '#2a1426'); R(g, 4, 12, 16, 3, '#fff4e0'); R(g, 4, 15, 16, 5, '#c88a50'); for (let x = 5; x < 20; x += 3) P(g, x, 17, '#e8a040');
+    R(g, 10, 6, 5, 3, '#ff8a2a'); R(g, 11, 9, 3, 2, '#ff8a2a'); P(g, 12, 11, '#ff8a2a'); R(g, 11, 4, 1, 2, '#2f8a3f'); R(g, 13, 3, 1, 3, '#2f8a3f');
+    R(g, 2, 21, 20, 1, '#c8924a');
+  },
+  film(g) {
+    for (let i = 0; i < 10; i++) R(g, 5 + Math.floor(i / 5), 10 + i, 14 - Math.floor(i / 5) * 2, 1, (Math.floor((i + 0) / 1) % 2) ? '#d8344c' : '#d8344c');
+    for (let x = 6; x < 18; x += 3) R(g, x, 10, 1, 10, '#fff4e0');
+    for (const [x, y] of [[6, 8], [9, 6], [12, 7], [15, 6], [17, 8], [8, 4], [13, 4]]) circ(g, x, y, 2, '#fff4e0');
+    for (const [x, y] of [[2, 3], [21, 5], [20, 14]]) { P(g, x, y, '#ffd34d'); P(g, x - 1, y, '#ffd34d'); P(g, x + 1, y, '#ffd34d'); P(g, x, y - 1, '#ffd34d'); P(g, x, y + 1, '#ffd34d'); }
+  },
+  joker(g) {
+    R(g, 5, 2, 14, 20, '#2a1426'); R(g, 6, 3, 12, 18, '#fff4e0'); R(g, 7, 4, 10, 16, '#ffeaf4');
+    pmap(g, ['....y....', '...yyy...', 'yyyyyyyyy', '.yyyyyyy.', '..yyyyy..', '.yyy.yyy.', 'yy.....yy'], { y: '#ffd34d' }, 8, 6);
+    txt(g, '?', 11, 14, '#d8344c'); P(g, 7, 4, '#d8344c'); P(g, 16, 19, '#d8344c');
+  },
+  buch(g) {
+    R(g, 2, 7, 20, 13, '#2a1426'); R(g, 3, 8, 8, 11, '#fff4e0'); R(g, 13, 8, 8, 11, '#fff4e0'); R(g, 11, 7, 2, 13, '#8a4a22');
+    for (let y = 10; y < 18; y += 2) { R(g, 4, y, 6, 1, '#c8b8a8'); R(g, 14, y, 6, 1, '#c8b8a8'); }
+    pmap(g, ['.x.x.', 'xxxxx', '.xxx.', '..x..'], { x: '#ff5a8a' }, 10, 2);
+  },
+  fondue(g) {
+    R(g, 4, 10, 16, 9, '#2a1426'); R(g, 5, 11, 14, 7, '#b8283a'); R(g, 5, 11, 14, 2, '#ffd970'); P(g, 8, 13, '#ffd970'); P(g, 14, 13, '#ffd970'); R(g, 8, 13, 1, 2, '#ffd970');
+    R(g, 2, 11, 3, 2, '#2a1426'); R(g, 19, 11, 3, 2, '#2a1426'); R(g, 7, 19, 2, 3, '#2a1426'); R(g, 15, 19, 2, 3, '#2a1426');
+    for (let i = 0; i < 9; i++) P(g, 15 + Math.floor(i * 0.6), 9 - i, '#8a8aa0'); R(g, 19, 1, 3, 2, '#e8c890');
+    for (const x of [8, 11]) { P(g, x, 7, '#e8e4f8'); P(g, x + 1, 5, '#e8e4f8'); }
+  },
+  see(g) {
+    R(g, 0, 0, 24, 13, '#ff9a6a'); R(g, 0, 0, 24, 4, '#c85a8a'); R(g, 0, 4, 24, 3, '#e8708a');
+    circ(g, 12, 13, 5, '#ffe08a'); for (let x = 0; x < 24; x++) { const h = Math.round(3 + 2 * Math.sin(x / 3)); R(g, x, 13 - h, 1, h, '#5a3a6a'); }
+    R(g, 0, 13, 24, 11, '#3a5a9a'); for (let y = 14; y < 24; y += 2) R(g, 9 + (y % 4), y, 6 - (y - 14) / 3, 1, '#ffd08a');
+  },
+  fruehstueck(g) {
+    R(g, 1, 14, 22, 3, '#c8924a'); R(g, 3, 17, 2, 5, '#8a5a2a'); R(g, 19, 17, 2, 5, '#8a5a2a'); R(g, 1, 14, 22, 1, '#e8b060');
+    R(g, 3, 8, 6, 6, '#fff4e0'); R(g, 3, 8, 6, 1, '#8a4a22'); R(g, 9, 9, 2, 3, '#fff4e0'); P(g, 5, 5, '#e8e4f8'); P(g, 6, 3, '#e8e4f8');
+    ell(g, 15, 11, 3, 3, '#ffffff'); circ(g, 15, 11, 1, '#ffb020');
+    pmap(g, ['x.x', 'xxx', '.x.'], { x: '#ff5a8a' }, 19, 5);
+  },
+  spa(g) {
+    R(g, 3, 15, 12, 3, '#ff9ccf'); R(g, 2, 18, 14, 3, '#fff4e0'); R(g, 3, 21, 12, 2, '#c8e8d8');
+    R(g, 17, 10, 4, 12, '#f3e2c0'); P(g, 19, 9, '#2a1426'); R(g, 19, 6, 1, 3, '#ffb23c'); P(g, 19, 5, '#fff2b0');
+    ell(g, 8, 10, 4, 2, '#4a9a5e'); P(g, 8, 9, '#8ad89a'); ell(g, 6, 6, 2, 3, '#4a9a5e'); ell(g, 10, 6, 2, 3, '#4a9a5e');
+  },
+  kochen(g) {
+    circ(g, 8, 5, 3, '#ffffff'); circ(g, 12, 4, 3, '#ffffff'); circ(g, 16, 5, 3, '#ffffff'); R(g, 7, 6, 11, 5, '#ffffff'); R(g, 7, 10, 11, 1, '#d8d0e0');
+    R(g, 3, 14, 18, 8, '#2a1426'); R(g, 4, 15, 16, 6, '#8a8aa0'); R(g, 4, 15, 16, 1, '#c8c8d8'); R(g, 1, 15, 3, 2, '#2a1426'); R(g, 20, 15, 3, 2, '#2a1426');
+    for (const x of [8, 12, 16]) P(g, x, 13, '#e8e4f8');
+  },
+  silvester(g) {
+    const burst = (cx, cy, c) => { for (let a = 0; a < 6.28; a += 0.785) { P(g, cx + Math.round(Math.cos(a) * 4), cy + Math.round(Math.sin(a) * 4), c); P(g, cx + Math.round(Math.cos(a) * 2), cy + Math.round(Math.sin(a) * 2), c); } P(g, cx, cy, '#ffffff'); };
+    burst(6, 6, '#ffd34d'); burst(17, 5, '#ff8cc6'); burst(12, 11, '#8ad8ff');
+    const glass = (x, lean) => { R(g, x, 15, 4, 4, '#ffe08a'); R(g, x, 15, 4, 1, '#fff4e0'); R(g, x + 1, 19, 2, 3, '#e8e4f8'); R(g, x - 1, 22, 6, 1, '#e8e4f8'); };
+    glass(6); glass(14); P(g, 11, 14, '#ffd34d'); P(g, 12, 13, '#ffd34d');
+  },
+  foto(g) {
+    R(g, 2, 7, 20, 13, '#2a1426'); R(g, 3, 8, 18, 11, '#ff9ccf'); R(g, 7, 5, 6, 3, '#2a1426'); R(g, 17, 9, 3, 2, '#fff4e0');
+    circ(g, 12, 13, 5, '#2a1426'); circ(g, 12, 13, 3, '#4a6a9a'); P(g, 11, 12, '#ffffff'); P(g, 10, 11, '#c8e0ff');
+  },
+  herz(g) { pmap(g, ['..xxx...xxx..', '.xxxxx.xxxxx.', 'xxwxxxxxxxxxx', 'xxwxxxxxxxxxx', 'xxxxxxxxxxxxx', '.xxxxxxxxxxx.', '..xxxxxxxxx..', '...xxxxxxx...', '....xxxxx....', '.....xxx.....', '......x......'], { x: '#ff5a8a', w: '#ffd0e0' }, 5, 6); },
+  airwrap(g) { pmap(g, AIRWRAP, AIRWRAP_PAL, 7, -4); }
+};
+const ICON_NAMES = { spiele: 'Spiele', wald: 'Schnee & Wald', kaffee: 'Kaffee', brunch: 'Brunch', therme: 'Thermalbad', malen: 'Malen', eislauf: 'Schlittschuh', kuchen: 'Kuchen', film: 'Filmabend',
+  joker: 'Joker', buch: 'Buch', fondue: 'Fondue', see: 'Sonnenuntergang', fruehstueck: 'Frühstück', spa: 'Spa', kochen: 'Kochen', silvester: 'Silvester', foto: 'Foto', herz: 'Herz', airwrap: 'Airwrap' };
+function iconCanvas(key) {
+  const c = el('canvas', { width: 24, height: 24, class: 'tIcon' });
+  const g = c.getContext('2d'); g.imageSmoothingEnabled = false;
+  (ICONS[key] || ICONS.herz)(g); return c;
+}
+function ticketEl(v) {
+  const t = el('div', { class: 'ticket' });
+  const stub = el('div', { class: 'tStub' }); stub.appendChild(iconCanvas(v.icon)); t.appendChild(stub);
+  const m = el('div', { class: 'tMain' });
+  m.appendChild(el('div', { class: 'tLabel' }, '✦ GUTSCHEIN ✦'));
+  m.appendChild(el('div', { class: 'tWhat' }, v.what || ''));
+  if (v.note) m.appendChild(el('div', { class: 'tNote' }, v.note));
+  const f = el('div', { class: 'tFoot' });
+  f.appendChild(el('span', {}, `Für: Prinzessin ${CFG.name || 'Loulou'} 👑`)); f.appendChild(el('span', {}, 'Gültig: für immer ♾'));
+  m.appendChild(f); t.appendChild(m); return t;
+}
+
+// =====================================================================
+//  Tag 24: die grosse Enthüllung
+// =====================================================================
+const AIRWRAP = [
+  '..kkkkk..', '.kdrrRdk.', '.kdrRrdk.', '.kdRrrdk.', '.kdrrRdk.', '.kdrRrdk.', '.kdRrrdk.', '.kdrrRdk.', '.kdrRrdk.', '.kdRrrdk.',
+  '.kkkkkkk.', '..kpppk..', '..kpPpk..', '.kdrRRdk.', '.kdrRRdk.', '.kdrRRdk.', '.kdrwRdk.', '.kdrRRdk.', '.kdrRRdk.', '.kdrRRdk.',
+  '.kdrRRdk.', '.kdkkkdk.', '.kdrRRdk.', '.kdkkkdk.', '.kdrRRdk.', '.kdrRRdk.', '..kdddk..', '...kkk...', '....k....', '....k....'];
+const AIRWRAP_PAL = { k: '#3a2026', d: '#b87462', r: '#e7a995', R: '#f9d6c8', p: '#ff9ccf', P: '#ffd0e8', w: '#ffffff' };
+let reveal = null;
+function startReveal() { reveal = { t: 0, opened: false }; burst.length = 0; uiOpen = 'reveal'; $('hud').style.opacity = '0'; }
+function updateReveal(dt) {
+  if (!reveal) return;
+  reveal.t += dt;
+  if (reveal.t > 1.25 && !reveal.popped) { reveal.popped = true; spawnBurst(240, 150); spawnBurst(240, 150); try { chime(); } catch (e) {} }
+  if (reveal.t > 6.5) endReveal();
+}
+function endReveal() { if (!reveal) return; reveal = null; uiOpen = null; $('hud').style.opacity = ''; openDoor(24); }
+function drawReveal(g, t) {
+  if (!reveal) return;
+  const rt = reveal.t, cx = 240;
+  g.globalAlpha = clamp(rt * 1.5, 0, 0.78); R(g, 0, 0, W, H, '#07040f'); g.globalAlpha = 1;
+  // Lichtstrahlen
+  if (rt > 1.2) {
+    const a = clamp((rt - 1.2) * 0.8, 0, 1);
+    g.save(); g.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < 10; i++) {
+      const ang = i / 10 * Math.PI * 2 + t * 0.25, len = 160;
+      g.globalAlpha = 0.07 * a; g.fillStyle = i % 2 ? 'rgb(255,200,170)' : 'rgb(255,150,200)';
+      g.beginPath(); g.moveTo(cx, 120); g.lineTo(cx + Math.cos(ang - 0.12) * len, 120 + Math.sin(ang - 0.12) * len); g.lineTo(cx + Math.cos(ang + 0.12) * len, 120 + Math.sin(ang + 0.12) * len); g.fill();
+    }
+    g.restore();
+    glow(g, cx, 120, 70, '255,190,200', 0.5 * a);
+  }
+  // Geschenk
+  const drop = clamp(rt / 0.6, 0, 1), by = Math.round(lerp(-40, 168, 1 - Math.pow(1 - drop, 3)));
+  const wig = rt > 0.6 && rt < 1.2 ? Math.round(Math.sin(rt * 40) * 1.5) : 0;
+  const bx = cx - 22 + wig;
+  R(g, bx, by, 44, 30, '#7a1a3a'); R(g, bx + 1, by + 1, 42, 28, '#e04a8a'); R(g, bx + 1, by + 1, 42, 3, '#ff8cc6'); R(g, bx + 19, by, 6, 30, '#ffd34d'); R(g, bx + 20, by, 2, 30, '#fff2b0');
+  const lidUp = rt > 1.2 ? Math.min(60, (rt - 1.2) * 120) : 0, lidX = rt > 1.2 ? Math.min(40, (rt - 1.2) * 70) : 0;
+  const ly = by - 8 - lidUp, lx = bx - 3 + lidX;
+  if (lidUp < 60) {
+    R(g, lx, ly, 50, 9, '#7a1a3a'); R(g, lx + 1, ly + 1, 48, 7, '#ff6aa8'); R(g, lx + 22, ly, 6, 9, '#ffd34d');
+    circ(g, lx + 19, ly - 3, 4, '#ffd34d'); circ(g, lx + 31, ly - 3, 4, '#ffd34d'); circ(g, lx + 19, ly - 3, 2, '#d4971e'); circ(g, lx + 31, ly - 3, 2, '#d4971e');
+  }
+  // Airwrap steigt auf
+  if (rt > 1.4) {
+    const up = clamp((rt - 1.4) / 1.3, 0, 1), ease = 1 - Math.pow(1 - up, 3);
+    const ay = Math.round(lerp(by - 40, 52, ease) + Math.sin(t * 2.2) * 2);
+    glow(g, cx, ay + 44, 44, '255,200,190', 0.55);
+    g.save(); g.translate(cx - 13, ay); g.scale(3, 3); pmap(g, AIRWRAP, AIRWRAP_PAL, 0, 0); g.restore();
+    for (let i = 0; i < 8; i++) { const a2 = t * 1.3 + i * 0.785, r2 = 34 + Math.sin(t * 3 + i) * 4; const sa = 0.5 + 0.5 * Math.sin(t * 6 + i); g.globalAlpha = sa; R(g, cx + Math.cos(a2) * r2, ay + 44 + Math.sin(a2) * r2 * 0.8, 2, 2, i % 2 ? '#ffd0e8' : '#fff2b0'); }
+    g.globalAlpha = 1;
+  }
+  if (rt > 2.8) {
+    const a = clamp((rt - 2.8) * 1.5, 0, 1); g.globalAlpha = a;
+    txtC(g, 'FROHE WEIHNACHTEN!', cx, 18, '#ffd98a', 2, '#5a1a3a');
+    txtC(g, 'PRINZESSIN ' + (CFG.name || 'LOULOU'), cx, 34, '#ffb0dc', 1, '#3a0a20');
+    if (rt > 4) txtC(g, 'E: WEITER', cx, 252, '#fff4e0');
+    g.globalAlpha = 1;
+  }
+}
+
 function say(text) { $('dialogText').textContent = text; $('dialog').classList.remove('hidden'); uiOpen = 'dialog'; }
 function closeUI() {
   if (uiOpen === 'dialog') $('dialog').classList.add('hidden');
@@ -1002,6 +1204,7 @@ async function openDoor(day) {
     if (d.video) { const v = el('video', { src: d.video, controls: '' }); body.appendChild(v); }
     if (d.audio) body.appendChild(el('audio', { src: d.audio, controls: '' }));
     if (d.text) body.appendChild(el('p', {}, d.text));
+    if (d.voucher && d.voucher.what) body.appendChild(ticketEl(d.voucher));
     if (d.file && d.file.data) {
       const a = el('a', { href: d.file.data, download: d.file.name || 'gutschein', class: 'btn pink' }, d.file.label || '🎁 Gutschein herunterladen');
       body.appendChild(a);

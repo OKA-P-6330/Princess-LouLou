@@ -98,3 +98,16 @@ kbd { display: inline-block; min-width: calc(var(--s)*8px); padding: 0 calc(var(
 #pw { font-family: inherit; font-size: calc(var(--s) * 7px); padding: calc(var(--s)*3px) calc(var(--s)*6px); width: calc(var(--s) * 110px); text-align: center;
   background: #1d0f19; color: #ffeccc; border: calc(var(--s)*1px) solid #e8b45a; border-radius: calc(var(--s)*2px); outline: none; }
 .err { color: #ff8fa8; font-size: calc(var(--s) * 5.5px); margin-top: calc(var(--s)*3px); }
+
+/* Gutschein-Ticket */
+.ticket { display: flex; margin: calc(var(--s)*6px) auto calc(var(--s)*3px); max-width: 100%; text-align: left; color: #3a1426; border-radius: calc(var(--s)*3px);
+  background: #fff4e6; box-shadow: 0 0 0 calc(var(--s)*1px) #e8b45a, 0 calc(var(--s)*2px) 0 calc(var(--s)*1px) #b9782a, 0 0 calc(var(--s)*18px) rgba(255, 150, 200, .35); overflow: hidden;
+  animation: pop .5s .1s both cubic-bezier(.2, 1.6, .4, 1); }
+.tStub { flex: none; width: calc(var(--s)*44px); display: flex; align-items: center; justify-content: center; background: linear-gradient(#ff9ccf, #e04a8a); border-right: calc(var(--s)*1.5px) dashed #fff4e6; }
+.tIcon { width: calc(var(--s)*34px); height: calc(var(--s)*34px); image-rendering: pixelated; }
+.tMain { flex: 1; padding: calc(var(--s)*5px) calc(var(--s)*8px); }
+.tLabel { font-size: calc(var(--s)*4.6px); letter-spacing: .15em; color: #c0306e; }
+.tWhat { font-size: calc(var(--s)*9px); font-weight: 700; line-height: 1.15; margin: calc(var(--s)*1.5px) 0; color: #5a1430; }
+.tNote { font-size: calc(var(--s)*5.6px); line-height: 1.35; white-space: pre-wrap; }
+.tFoot { display: flex; justify-content: space-between; gap: calc(var(--s)*4px); margin-top: calc(var(--s)*4px); padding-top: calc(var(--s)*2px); border-top: calc(var(--s)*.8px) solid #f0c8d8;
+  font-size: calc(var(--s)*4.3px); color: #9a5a78; }
