@@ -1,0 +1,2 @@
+Hier kommen die verschlüsselten Türchen hinein: check.bin, 01.bin, 02.bin, ... 24.bin
+Erstellt mit der Datei tuerchen-werkstatt.html (die NICHT hochladen).

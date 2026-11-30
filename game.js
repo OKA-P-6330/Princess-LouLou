@@ -1,0 +1,1103 @@
+'use strict';
+(() => {
+// =====================================================================
+//  Prinzessin Loulous Weihnachtsmarkt – ein Adventskalender-Spiel
+//  Alles wird im Code gezeichnet (480 × 270 Pixel, hochskaliert).
+// =====================================================================
+const W = 480, H = 270;
+const CFG = window.KALENDER || {};
+const YEAR = CFG.jahr || 2026;
+const cv = document.getElementById('game');
+const ctx = cv.getContext('2d');
+ctx.imageSmoothingEnabled = false;
+const wrap = document.getElementById('wrap');
+const $ = id => document.getElementById(id);
+
+function resize() {
+  const s = Math.min(innerWidth / W, innerHeight / H);
+  const si = (Math.floor(s) / s > 0.86) ? Math.floor(s) : s;
+  wrap.style.width = W * si + 'px';
+  wrap.style.height = H * si + 'px';
+  wrap.style.setProperty('--s', si / 2);
+}
+addEventListener('resize', resize); resize();
+
+// ---------------------------------------------------------------- Helfer
+function mulberry32(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+const rnd = mulberry32(20261201);
+function hash2(x, y, s) { let h = (Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(s, 982451653)) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); h ^= h >>> 16; return (h >>> 0) / 4294967296; }
+function vnoise(x, y, sc, s) {
+  const fx = x / sc, fy = y / sc, ix = Math.floor(fx), iy = Math.floor(fy), tx = fx - ix, ty = fy - iy;
+  const a = hash2(ix, iy, s), b = hash2(ix + 1, iy, s), c = hash2(ix, iy + 1, s), d = hash2(ix + 1, iy + 1, s);
+  const sx = tx * tx * (3 - 2 * tx), sy = ty * ty * (3 - 2 * ty);
+  return a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy;
+}
+const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map(v => (v + 0.5) / 16);
+function canvas(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); g.imageSmoothingEnabled = false; return [c, g]; }
+function R(g, x, y, w, h, c) { g.fillStyle = c; g.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h)); }
+function P(g, x, y, c) { g.fillStyle = c; g.fillRect(Math.round(x), Math.round(y), 1, 1); }
+function circ(g, cx, cy, r, c) { g.fillStyle = c; for (let dy = -r; dy <= r; dy++) { const hw = Math.floor(Math.sqrt(r * r - dy * dy + r * 0.5)); g.fillRect(Math.round(cx - hw), Math.round(cy + dy), hw * 2 + 1, 1); } }
+function ell(g, cx, cy, rx, ry, c) { g.fillStyle = c; for (let dy = -ry; dy <= ry; dy++) { const hw = Math.floor(rx * Math.sqrt(Math.max(0, 1 - (dy * dy) / (ry * ry + 0.5)))); g.fillRect(Math.round(cx - hw), Math.round(cy + dy), hw * 2 + 1, 1); } }
+function pmap(g, rows, pal, x, y, flip) {
+  for (let j = 0; j < rows.length; j++) { const row = rows[j]; for (let i = 0; i < row.length; i++) { const c = pal[row[i]]; if (!c) continue; g.fillStyle = c; g.fillRect(Math.round(flip ? x + row.length - 1 - i : x + i), Math.round(y + j), 1, 1); } }
+}
+const lerp = (a, b, t) => a + (b - a) * t;
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+// Glühen (weicher Lichtkreis, additiv)
+const glowCache = {};
+function glowSprite(rgb, r) {
+  const k = rgb + '|' + r; if (glowCache[k]) return glowCache[k];
+  const [c, g] = canvas(r * 2, r * 2);
+  const gr = g.createRadialGradient(r, r, 0, r, r, r);
+  gr.addColorStop(0, `rgba(${rgb},1)`); gr.addColorStop(0.35, `rgba(${rgb},.45)`); gr.addColorStop(1, `rgba(${rgb},0)`);
+  g.fillStyle = gr; g.fillRect(0, 0, r * 2, r * 2); glowCache[k] = c; return c;
+}
+function glow(g, x, y, r, rgb, a, sy = 1) {
+  g.save(); g.globalCompositeOperation = 'lighter'; g.globalAlpha = clamp(a, 0, 1);
+  g.drawImage(glowSprite(rgb, r), Math.round(x - r), Math.round(y - r * sy), r * 2, Math.round(r * 2 * sy));
+  g.restore();
+}
+const WARM = '255,180,90', GOLD = '255,215,130', PINK = '255,140,200', CANDLE = '255,170,70';
+
+// ---------------------------------------------------------------- Pixel-Schrift 3×5
+const FONT = {
+  A: '010101111101101', B: '110101110101110', C: '011100100100011', D: '110101101101110', E: '111100110100111', F: '111100110100100',
+  G: '011100101101011', H: '101101111101101', I: '111010010010111', J: '001001001101010', K: '101101110101101', L: '100100100100111',
+  M: '101111111101101', N: '110101101101101', O: '010101101101010', P: '110101110100100', Q: '010101101110011', R: '110101110101101',
+  S: '011100010001110', T: '111010010010010', U: '101101101101111', V: '101101101101010', W: '101101111111101', X: '101101010101101',
+  Y: '101101010010010', Z: '111001010100111', 'Ü': '101000101101111', 'Ä': '101010111101101', 'Ö': '101000111101111',
+  0: '111101101101111', 1: '010110010010111', 2: '110001010100111', 3: '110001010001110', 4: '101101111001001', 5: '111100110001110',
+  6: '011100111101111', 7: '111001010010010', 8: '111101111101111', 9: '111101111001110',
+  '!': '010010010000010', '.': '000000000000010', '-': '000000111000000', ':': '000010000010000', '?': '110001010000010', ' ': '000000000000000',
+  '♥': '000101111111010', '&': '010101010101011'
+};
+function txtW(s, sc = 1) { return (s.length * 4 - 1) * sc; }
+function txt(g, s, x, y, c, sc = 1, shadow) {
+  s = String(s).toUpperCase();
+  if (shadow) txt(g, s, x, y + sc, shadow, sc);
+  g.fillStyle = c;
+  for (let i = 0; i < s.length; i++) {
+    const f = FONT[s[i]] || FONT[' '];
+    for (let k = 0; k < 15; k++) if (f[k] === '1') g.fillRect(Math.round(x + i * 4 * sc + (k % 3) * sc), Math.round(y + Math.floor(k / 3) * sc), sc, sc);
+  }
+}
+function txtC(g, s, cx, y, c, sc = 1, shadow) { txt(g, s, Math.round(cx - txtW(s, sc) / 2), y, c, sc, shadow); }
+
+// ---------------------------------------------------------------- Datum & Speicher
+const params = new URLSearchParams(location.search);
+const TEST = params.has('test');
+function todayZurich() {
+  const parts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Zurich', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date());
+  const get = t => +parts.find(p => p.type === t).value;
+  return { y: get('year'), m: get('month'), d: get('day') };
+}
+let unlocked = 0;
+const today = todayZurich();
+if (TEST) unlocked = clamp(parseInt(params.get('test'), 10) || 0, 0, 24);
+else if (today.y > YEAR) unlocked = 24;
+else if (today.y === YEAR && today.m === 12) unlocked = Math.min(24, today.d);
+const SAVE_KEY = TEST ? 'loulou_found_test' : 'loulou_found_' + YEAR;
+let found = new Set();
+try { found = new Set(JSON.parse(localStorage.getItem(SAVE_KEY) || '[]')); } catch (e) {}
+function saveFound() { try { localStorage.setItem(SAVE_KEY, JSON.stringify([...found])); } catch (e) {} }
+
+// =====================================================================
+//  Loulou (Sprites 15 × 22)
+// =====================================================================
+const PAL_L = { K: '#2a1426', H: '#f0cd82', h: '#fff1c4', G: '#c8964e', S: '#f7cfb0', s: '#d98f78', E: '#2f5866', B: '#ff96b4', Y: '#ffd34d', y: '#d4971e', R: '#ff3f7f',
+  P: '#ff8cc6', p: '#df559c', L: '#ffc8e6', W: '#fff4fb', F: '#a8306b' };
+const L_DOWN = [
+  '....Y..Y..Y....', '....YYYRYYY....', '...KyyyyyyyK...', '..KHHHHGHHHHK..', '.KHhHHHGHHHhHK.', '.KHHSSSSSSSHHK.', '.KHSSSSSSSSSHK.',
+  '.KHSSESSSESSHK.', '.KHSBSSSSSBSHK.', '.KHHSSSsSSSHHK.', '.KHHHKSSSKHHHK.', '.KHHHLLPLLHHHK.', '.KHhHPPLPPHhHK.', '.KHSHPPPPPHSHK.',
+  '.KGSPPPPPPPSGK.', '..KHPPPPPPPHK..', '..KPPpPPPpPPK..', '.KPPpPPPPPpPPK.', '.KPpPPPPPPPpPK.', '.KLWLWLWLWLWLK.', '..KKKKKKKKKKK..'];
+const L_UP = [
+  '....Y..Y..Y....', '....YYYYYYY....', '...KyyyyyyyK...', '..KHHHHGHHHHK..', '.KHhHHHGHHHhHK.', '.KHHHHHGHHHHHK.', '.KHHhHHHHHHhHK.',
+  '.KHHHHHHHHHHHK.', '.KHHhHHHHHHHHK.', '.KHHHHHHHhHHHK.', '.KHHHHHHHHHHHK.', '.KHhHHHHHHHHHK.', '.KHHHHHHHHhHHK.', '.KSHHHHhHHHHSK.',
+  '..KSHGHHHGHSK..', '...KPHWWWHPK...', '..KPPpPPPpPPK..', '.KPPpPPPPPpPPK.', '.KPpPPPPPPPpPK.', '.KLWLWLWLWLWLK.', '..KKKKKKKKKKK..'];
+const L_SIDE = [
+  '.....Y..Y..Y...', '.....YYYRYYY...', '....KyyyyyyyK..', '...KHHHHHHHHHK.', '..KHHHHHHHhhHHK', '..KHHHHHHSSSSK.', '..KHHHHHSSSESK.',
+  '..KHHHHHSSBSSK.', '..KHHHHHHSSsK..', '..KHHHHHKSSK...', '..KHHHHKLPPK...', '..KHHHKPLLPK...', '..KHHKPPSPPK...', '..KHhKPPSPPK...',
+  '...KGKPPPPPK...', '...KPPPPPPPPK..', '...KPpPPPPpPK..', '..KPPpPPPPPpPK.', '..KPpPPPPPPpPK.', '..KLWLWLWLWLWK.', '...KKKKKKKKKK..'];
+const FEET = { stand: '.....FF.FF.....', a: '.....FF..FF....', b: '....FF..FF.....' };
+const FEET_S = { stand: '.....FF.FF.....', a: '....FF....FF...', b: '......FFFF.....' };
+
+const player = { x: 240, y: 228, dir: 'down', moving: false, anim: 0, trail: 0 };
+function drawPlayer(g, t) {
+  const x = Math.round(player.x - 7), bob = player.moving ? (Math.floor(player.anim * 8) % 2) : 0;
+  const y = Math.round(player.y - 22) - bob;
+  ell(g, player.x, player.y, 6, 1, 'rgba(10,5,20,.45)');
+  const step = player.moving ? (Math.floor(player.anim * 8) % 4) : -1;
+  const fk = step === -1 ? 'stand' : (step % 2 === 0 ? 'stand' : (step === 1 ? 'a' : 'b'));
+  let rows, flip = false, feet;
+  if (player.dir === 'up') { rows = L_UP; feet = FEET[fk]; }
+  else if (player.dir === 'down') { rows = L_DOWN; feet = FEET[fk]; }
+  else { rows = L_SIDE; flip = player.dir === 'left'; feet = FEET_S[fk]; }
+  pmap(g, rows, PAL_L, x, y, flip);
+  pmap(g, [feet], PAL_L, x, y + 21 + bob, flip);
+  // Krone funkelt
+  const tw = Math.sin(t * 3.1) * 0.5 + 0.5;
+  glow(g, player.x + (flip ? -1 : (player.dir === 'right' ? 1 : 0)), y + 1, 6, GOLD, 0.25 + tw * 0.2);
+}
+
+// =====================================================================
+//  Szenen
+// =====================================================================
+const scenes = {};
+function newScene(id, bounds) {
+  const s = { id, bounds, solids: [], ents: [], interact: [], glows: [], flames: [], steam: [], bulbs: [], bg: null, decoDyn: [] };
+  scenes[id] = s; return s;
+}
+function addSolid(s, x, y, w, h) { s.solids.push({ x, y, w, h }); }
+
+// Lichterkette entlang einer Kurve
+const BULB_COLS = ['255,210,120', '255,150,70', '255,95,95', '255,240,190', '255,180,110', '255,120,170'];
+function bulbString(s, x0, y0, x1, y1, sag, gap = 7, wireCol = '#120d1c', g) {
+  const n = Math.max(2, Math.round(Math.abs(x1 - x0)));
+  let last = -999, idx = 0;
+  for (let i = 0; i <= n; i++) {
+    const u = i / n, x = lerp(x0, x1, u), y = lerp(y0, y1, u) + sag * 4 * u * (1 - u);
+    if (g) P(g, x, y, wireCol);
+    if (i - last >= gap) { last = i; s.bulbs.push({ x: Math.round(x), y: Math.round(y) + 1, c: BULB_COLS[(idx + Math.floor(rnd() * 2)) % BULB_COLS.length], ph: rnd() * 6.28, sp: 1 + rnd() * 2, i: idx++ }); }
+  }
+}
+function drawBulbs(g, s, t) {
+  for (const b of s.bulbs) {
+    const chase = 0.5 + 0.5 * Math.sin(t * 2.2 - b.i * 0.55);
+    const fl = 0.75 + 0.25 * Math.sin(t * b.sp * 3 + b.ph);
+    const br = clamp(0.45 + chase * 0.55, 0, 1) * fl;
+    glow(g, b.x, b.y, 6, b.c, 0.38 * br);
+    g.globalAlpha = 0.55 + br * 0.45; P(g, b.x, b.y, `rgb(${b.c})`); g.globalAlpha = 1;
+  }
+}
+
+// =====================================================================
+//  MARKT
+// =====================================================================
+const market = newScene('market', { x0: 6, x1: 474, y0: 172, y1: 264 });
+const STALLS = [
+  { id: 0, x: 8, name: 'GLÜHWEIN', aw: ['#b8283a', '#f3e6d2'], kind: 'gluehwein', cat: '#e08a3c' },
+  { id: 1, x: 92, name: 'LEBKUCHEN', aw: ['#2f6b3f', '#f3e6d2'], kind: 'lebkuchen', cat: '#9a98ae' },
+  { id: 2, x: 312, name: 'KERZEN', aw: ['#c98f2a', '#6a2a5e'], kind: 'kerzen', cat: '#f0e4d0' },
+  { id: 3, x: 396, name: 'SPIELZEUG', aw: ['#3a4f9a', '#f3e6d2'], kind: 'spielzeug', cat: '#2e2838' },
+];
+const SW = 76;
+
+function drawSky(g) {
+  const cols = ['#06051a', '#0a0822', '#0f0c2b', '#151034', '#1c153d', '#261a46', '#31204e'];
+  for (let y = 0; y < 128; y++) {
+    const t = (y / 128) * (cols.length - 1), i = Math.floor(t), f = t - i;
+    for (let x = 0; x < W; x++) {
+      const c = f > BAYER[(y % 4) * 4 + (x % 4)] ? cols[Math.min(i + 1, cols.length - 1)] : cols[i];
+      g.fillStyle = c; g.fillRect(x, y, 1, 1);
+    }
+  }
+  for (let i = 0; i < 110; i++) {
+    const x = Math.floor(rnd() * W), y = Math.floor(rnd() * 90), r = rnd();
+    P(g, x, y, r > 0.9 ? '#d8d4ff' : r > 0.6 ? '#8f8ac4' : '#56518a');
+  }
+  // Mond
+  const mx = 420, my = 32;
+  const gr = g.createRadialGradient(mx, my, 4, mx, my, 46);
+  gr.addColorStop(0, 'rgba(235,225,200,.28)'); gr.addColorStop(1, 'rgba(235,225,200,0)');
+  g.fillStyle = gr; g.fillRect(mx - 46, my - 46, 92, 92);
+  circ(g, mx, my, 10, '#d9cba4'); circ(g, mx - 1, my - 1, 9, '#f2e8c8');
+  circ(g, mx + 3, my + 2, 2, '#ddd0aa'); circ(g, mx - 4, my - 3, 1, '#ddd0aa'); P(g, mx + 1, my - 5, '#ddd0aa'); P(g, mx - 3, my + 4, '#ddd0aa');
+}
+function drawMountains(g) {
+  const ridge = (base, amp, sc, seed) => x => base - amp * (0.55 * vnoise(x, 0, sc, seed) + 0.3 * vnoise(x, 0, sc / 2.3, seed + 1) + 0.15 * vnoise(x, 0, sc / 5, seed + 2));
+  const r1 = ridge(104, 56, 70, 11), r2 = ridge(112, 30, 45, 21);
+  for (let x = 0; x < W; x++) {
+    const y1 = Math.round(r1(x));
+    for (let y = y1; y < 128; y++) P(g, x, y, y - y1 < 4 && y1 < 76 ? '#4a4680' : y - y1 < 9 && y1 < 70 ? '#38356a' : '#1d1940');
+    const y2 = Math.round(r2(x));
+    for (let y = y2; y < 128; y++) P(g, x, y, y - y2 < 2 ? '#2b2654' : '#16122f');
+  }
+}
+function drawTown(g) {
+  const col = '#0f0c24', win = ['#ffc861', '#ff9e4a', '#ffdf9a'];
+  let x = -4;
+  while (x < W) {
+    const w = 12 + Math.floor(rnd() * 16), h = 14 + Math.floor(rnd() * 16), top = 120 - h;
+    R(g, x, top, w, 128 - top, col);
+    const peak = 6 + Math.floor(rnd() * 6);
+    for (let i = 0; i < peak; i++) R(g, x + i * (w / 2) / peak, top - i, w - 2 * i * (w / 2) / peak, 1, col);
+    for (let i = 0; i < peak; i += 2) { P(g, x + w / 2 - 1 - i * 0.8, top - peak + i + 1, '#3d3a68'); }
+    if (rnd() > 0.4) R(g, x + w - 5, top - peak + 1, 2, 4, col);
+    for (let wy = top + 3; wy < 118; wy += 5) for (let wx = x + 2; wx < x + w - 2; wx += 4) {
+      if (rnd() > 0.62) R(g, wx, wy, 2, 2, win[Math.floor(rnd() * 3)]);
+    }
+    x += w + Math.floor(rnd() * 3) - 1;
+  }
+  // Kirche
+  const cx = 196; R(g, cx - 6, 56, 12, 72, col);
+  for (let i = 0; i < 26; i++) R(g, cx - 6 + i * 6 / 26, 56 - i, 12 - i * 12 / 26, 1, col);
+  circ(g, cx, 66, 3, '#ffe7a6'); P(g, cx, 64, '#5a3a1a'); P(g, cx, 65, '#5a3a1a'); P(g, cx + 1, 66, '#5a3a1a');
+  R(g, cx - 2, 76, 4, 6, '#ffb860'); R(g, cx - 1, 31, 2, 3, '#ffd34d');
+  // Schnee vorne
+  for (let x2 = 0; x2 < W; x2++) for (let y = 120; y < 172; y++) {
+    const n = vnoise(x2, y, 9, 5);
+    const t = (y - 120) / 52;
+    P(g, x2, y, n + t * 0.5 > 0.95 ? '#6f70a4' : n + t * 0.4 > 0.6 ? '#53548a' : '#3e3e72');
+  }
+}
+function drawGround(g) {
+  for (let y = 166; y < H; y++) for (let x = 0; x < W; x++) {
+    const n = vnoise(x, y, 30, 1) * 0.7 + vnoise(x, y, 8, 2) * 0.3;
+    const edge = Math.pow(Math.abs(x - 240) / 240, 2) * 0.45 + (y > 244 ? (y - 244) / 26 * 0.6 : 0) + (y < 182 ? (182 - y) / 16 * 0.3 : 0) - 0.08;
+    const v = n + edge;
+    let c;
+    if (v > 0.8) c = '#9da2d0'; else if (v > 0.68) c = '#7c80b2'; else if (v > 0.6) c = '#55578a';
+    else {
+      const row = Math.floor(y / 4), off = (row % 2) * 3;
+      if (y % 4 === 0 || (x + off) % 7 === 0) c = '#1c1830';
+      else { const h = hash2(Math.floor((x + off) / 7), row, 9); c = h > 0.66 ? '#3d3658' : h > 0.33 ? '#352f4f' : '#2f2a47'; if (y % 4 === 1 && h > 0.5) c = '#463f64'; }
+    }
+    P(g, x, y, c);
+  }
+}
+
+function stallGeom(s) {
+  const x = s.x, cx = x + SW / 2;
+  return { x, cx, top: 126, bot: 166, ox: x + 5, ow: 44, oy: 134, oh: 19, dx: x + 54, dw: 16, dy: 137 };
+}
+function drawStall(g, s, scene) {
+  const G = stallGeom(s), { x, cx, top, bot } = G, k = (SW / 2 + 12) / 45;
+  // Körper aus Brettern
+  for (let i = 0; i < SW; i += 4) { R(g, x + i, top, 4, bot - top, (i / 4) % 2 ? '#5d3420' : '#673a24'); R(g, x + i, top, 1, bot - top, '#47271a'); }
+  R(g, x, bot - 3, SW, 3, '#3a2015'); R(g, x - 1, top, 1, bot - top, '#2a160e'); R(g, x + SW, top, 1, bot - top, '#2a160e');
+  // Theke / Öffnung
+  const { ox, ow, oy, oh } = G;
+  R(g, ox - 1, oy - 1, ow + 2, oh + 2, '#2a140c');
+  for (let yy = 0; yy < oh; yy++) R(g, ox, oy + yy, ow, 1, yy < 4 ? '#8c4520' : yy < 10 ? '#b25c27' : '#cf7630');
+  R(g, ox, oy + 8, ow, 1, '#6a3216');
+  drawStallGoods(g, s, G, scene);
+  R(g, ox - 3, oy + oh, ow + 6, 4, '#94603a'); R(g, ox - 3, oy + oh, ow + 6, 1, '#c48a55'); R(g, ox - 3, oy + oh + 4, ow + 6, 1, '#3a2015');
+  // Markise
+  for (let i = 0; i < ow + 6; i++) {
+    const c = Math.floor(i / 4) % 2 ? s.aw[1] : s.aw[0];
+    R(g, ox - 3 + i, oy - 5, 1, 5, c);
+    if (i % 4 !== 3) P(g, ox - 3 + i, oy, c);
+    if (i % 4 === 1 || i % 4 === 2) P(g, ox - 3 + i, oy + 1, c);
+  }
+  R(g, ox - 3, oy - 6, ow + 6, 1, '#3a2015');
+  // Tür
+  const { dx, dw, dy } = G;
+  R(g, dx - 1, dy - 1, dw + 2, bot - dy - 2, '#2a140c');
+  R(g, dx, dy, dw, bot - dy - 3, '#4b2817');
+  for (let i = 3; i < dw; i += 4) R(g, dx + i, dy, 1, bot - dy - 3, '#3e2113');
+  R(g, dx + 3, dy + 3, 10, 7, '#2a140c'); R(g, dx + 4, dy + 4, 8, 5, '#ffcf7a'); R(g, dx + 7, dy + 4, 1, 5, '#7a4a22'); R(g, dx + 4, dy + 6, 8, 1, '#7a4a22');
+  scene.glows.push({ x: dx + 8, y: dy + 6, r: 9, c: WARM, a: 0.35 });
+  P(g, dx + 12, dy + 17, '#ffd34d'); P(g, dx + 12, dy + 18, '#c08a20');
+  // Türkranz
+  for (let a = 0; a < 6.28; a += 0.3) { const px = dx + 8 + Math.cos(a) * 4, py = dy + 17 + Math.sin(a) * 4; P(g, px, py, rnd() > 0.3 ? '#2b6a3e' : '#1d4a2c'); }
+  P(g, dx + 6, dy + 14, '#e03a4a'); P(g, dx + 10, dy + 19, '#e03a4a'); R(g, dx + 7, dy + 21, 3, 2, '#d12a3c'); P(g, dx + 8, dy + 23, '#a01c2c');
+  // Giebel, Dach & Schnee
+  for (let yy = 83; yy <= 129; yy++) {
+    const sn = (yy - 83) * k, rf = (yy - 87) * k, gb = (yy - 92) * k;
+    for (let dx2 = -Math.ceil(sn); dx2 <= Math.ceil(sn); dx2++) {
+      const a = Math.abs(dx2 + 0.5);
+      let c = null;
+      if (yy <= 126 && a <= gb) c = (yy % 3 === 0) ? '#46271a' : ((Math.floor((dx2 + 40) / 9) % 2) ? '#56301e' : '#5c3420');
+      else if (a <= rf) c = '#341c12';
+      else if (a <= sn) c = (a > sn - 1.2) ? '#f2f4ff' : (a > rf + 2 ? '#dfe3fb' : '#aeb3df');
+      if (c) P(g, cx + dx2, yy, c);
+    }
+  }
+  // Eiszapfen
+  for (const side of [-1, 1]) {
+    const ex = cx + side * 46;
+    for (let i = 0; i < 8; i++) { const ix = ex - side * i * 2, len = 1 + Math.floor(hash2(ix, 3, s.id) * 4); R(g, ix, 130, 1, len, '#cfe2ff'); }
+  }
+  // Tannengirlande unter dem Dach
+  for (let yy = 92; yy <= 127; yy++) {
+    const e = (yy - 92) * k;
+    for (const side of [-1, 1]) { const px = Math.round(cx + side * e); P(g, px, yy + 1, (yy % 2) ? '#24573a' : '#1a4029'); P(g, px - side, yy + 2, '#1a4029'); }
+  }
+  for (let yy = 96; yy <= 126; yy += 5) {
+    const e = (yy - 92) * k;
+    for (const side of [-1, 1]) scene.bulbs.push({ x: Math.round(cx + side * e), y: yy + 2, c: BULB_COLS[(yy + side + 6) % BULB_COLS.length], ph: rnd() * 6.28, sp: 1 + rnd() * 2, i: yy / 5 + (side > 0 ? 0 : 6) });
+  }
+  // Schild
+  const sw = 44, sx = cx - sw / 2, sy = 114;
+  R(g, sx - 1, sy - 1, sw + 2, 11, '#c8924a'); R(g, sx, sy, sw, 9, '#3a1f14');
+  txtC(g, s.name, cx, sy + 2, '#ffd78a', 1, '#1a0c06');
+  R(g, cx - 12, sy - 4, 1, 3, '#2a140c'); R(g, cx + 11, sy - 4, 1, 3, '#2a140c');
+  // Schnee am Fuss
+  for (let i = -2; i < SW + 3; i++) { const h = 1 + Math.floor(vnoise(x + i, 0, 6, s.id + 30) * 4); R(g, x + i, bot - h + 1, 1, h, h > 2 ? '#c4c8ea' : '#9a9ecc'); }
+  // Laterne in der Theke
+  scene.glows.push({ x: ox + ow / 2, y: oy + 8, r: 26, c: WARM, a: 0.45, fl: 1 });
+  scene.glows.push({ x: ox + ow / 2, y: 178, r: 44, c: WARM, a: 0.28, sy: 0.35, fl: 1 });
+  // Tür-Interaktion
+  scene.interact.push({ kind: 'door', stall: s.id, zone: { x: dx - 4, y: 168, w: dw + 8, h: 14 }, bx: dx + dw / 2, by: dy - 2 });
+  addSolid(scene, x - 6, 120, SW + 12, 52);
+}
+function drawStallGoods(g, s, G, scene) {
+  const { ox, ow, oy, oh } = G, shelf = oy + 8, ctr = oy + oh;
+  if (s.kind === 'gluehwein') {
+    for (let i = 0; i < 6; i++) { const mx = ox + 3 + i * 7; R(g, mx, shelf - 4, 4, 4, i % 2 ? '#e8e0d0' : '#b8283a'); P(g, mx + 4, shelf - 3, '#7a1a26'); }
+    R(g, ox + 3, ctr - 7, 12, 7, '#b0602a'); R(g, ox + 3, ctr - 7, 12, 1, '#e09a50'); R(g, ox + 5, ctr - 9, 8, 2, '#8a4a20');
+    for (let i = 0; i < 3; i++) { const mx = ox + 22 + i * 7; R(g, mx, ctr - 4, 4, 4, '#b8283a'); P(g, mx + 1, ctr - 3, '#ffffff'); P(g, mx + 4, ctr - 3, '#7a1a26'); }
+    scene.steam.push({ x: ox + 9, y: ctr - 10, rate: 0.12 });
+  } else if (s.kind === 'lebkuchen') {
+    for (let i = 0; i < 5; i++) { const hx = ox + 3 + i * 9; R(g, hx + 3, oy, 1, 2, '#e03a4a'); pmap(g, ['.xx.xx.', 'xxxxxxx', 'xwxwxwx', '.xxxxx.', '..xxx..', '...x...'], { x: '#8a4a22', w: '#fff3e0' }, hx, oy + 2); }
+    for (let i = 0; i < 5; i++) { const hx = ox + 3 + i * 9; circ(g, hx + 3, ctr - 2, 2, i % 2 ? '#a0602e' : '#c88a50'); P(g, hx + 3, ctr - 3, '#fff3e0'); }
+  } else if (s.kind === 'kerzen') {
+    for (let i = 0; i < 8; i++) { const kx = ox + 3 + i * 5, h = 3 + (i % 3); R(g, kx, shelf - h, 2, h, ['#f3e2c0', '#d8344c', '#e8b23a', '#7a2a6a'][i % 4]); scene.flames.push({ x: kx, y: shelf - h - 1, s: 0 }); }
+    for (let i = 0; i < 5; i++) { const kx = ox + 4 + i * 8, h = 5 + (i % 2) * 3; R(g, kx, ctr - h, 3, h, ['#f3e2c0', '#d8344c', '#e8b23a'][i % 3]); scene.flames.push({ x: kx + 1, y: ctr - h - 1, s: 0 }); }
+  } else {
+    R(g, ox + 3, shelf - 5, 5, 5, '#d8344c'); R(g, ox + 9, shelf - 5, 5, 5, '#e8b23a'); R(g, ox + 15, shelf - 5, 5, 5, '#3a6ab8'); txt(g, 'A', ox + 4, shelf - 5, '#fff');
+    circ(g, ox + 30, shelf - 3, 2, '#9a6a3a'); circ(g, ox + 28, shelf - 6, 1, '#9a6a3a'); circ(g, ox + 32, shelf - 6, 1, '#9a6a3a');
+    R(g, ox + 37, shelf - 6, 3, 6, '#b8283a'); R(g, ox + 37, shelf - 7, 3, 1, '#2a1a3a');
+    R(g, ox + 4, ctr - 4, 14, 3, '#3a4f9a'); circ(g, ox + 6, ctr - 1, 1, '#2a1a1a'); circ(g, ox + 15, ctr - 1, 1, '#2a1a1a'); R(g, ox + 14, ctr - 7, 3, 3, '#d8344c');
+    R(g, ox + 26, ctr - 5, 6, 5, '#2f6b3f'); R(g, ox + 28, ctr - 5, 2, 5, '#e8b23a'); R(g, ox + 35, ctr - 4, 6, 4, '#7a2a6a'); R(g, ox + 37, ctr - 4, 2, 4, '#e8b23a');
+  }
+}
+
+// ----------------------------------------------------- Weihnachtsbaum
+const TREE = { cx: 240, base: 178 };
+const treeLights = [];
+const [treeC, treeG] = canvas(90, 120);
+(function buildTree() {
+  const g = treeG, cx = 45;
+  const tiers = [[14, 30, 4, 11], [24, 44, 8, 17], [36, 60, 12, 24], [50, 78, 16, 31], [64, 96, 20, 38]];
+  for (const [y0, y1, w0, w1] of tiers) {
+    for (let y = y0; y <= y1; y++) {
+      const t = (y - y0) / (y1 - y0), hw = Math.round(lerp(w0 * 0.3, w1, t));
+      const jag = (y > y1 - 3) ? (y - (y1 - 3)) : 0;
+      for (let dx = -hw; dx <= hw; dx++) {
+        if (jag && ((dx + 40) % 4) < jag) continue;
+        const shade = dx / (hw + 1);
+        const n = hash2(dx + 50, y, 4);
+        let c = shade < -0.35 ? '#2d6a4a' : shade < 0.25 ? '#1f4d36' : '#163a29';
+        if (n > 0.88) c = '#0f2a1d';
+        if (t < 0.12 && n > 0.7) c = '#c8cff0';
+        P(g, cx + dx, y, c);
+      }
+      if (t > 0.92) for (let dx = -hw; dx <= hw; dx += 1) if (hash2(dx, y, 8) > 0.8 && ((dx + 40) % 4) >= jag) P(g, cx + dx, y - 1, '#e6eaff');
+    }
+  }
+  R(g, cx - 4, 96, 8, 7, '#4a2a18'); R(g, cx - 4, 96, 2, 7, '#6a3d22');
+  R(g, cx - 9, 102, 18, 10, '#8a4a28'); R(g, cx - 9, 102, 18, 2, '#b06a3a'); R(g, cx - 9, 106, 18, 1, '#5a2e16'); R(g, cx - 1, 102, 2, 10, '#d8344c');
+  // Kugeln
+  const orn = ['#d8344c', '#e8b23a', '#ff8cc6', '#c8d0ff'];
+  for (let i = 0; i < 30; i++) {
+    const y = 18 + Math.floor(rnd() * 76), tier = tiers.find(t => y >= t[0] && y <= t[1]) || tiers[4];
+    const t = (y - tier[0]) / (tier[1] - tier[0]), hw = lerp(tier[2] * 0.3, tier[3], t) - 3;
+    const x = cx + Math.round((rnd() * 2 - 1) * hw), c = orn[i % 4];
+    R(g, x, y, 2, 2, c); P(g, x, y, '#ffffff');
+  }
+  // Lichter auf Girlanden-Spirale
+  for (let i = 0; i < 60; i++) {
+    const u = i / 60, y = 16 + u * 80, tier = tiers.find(t => y >= t[0] && y <= t[1]) || tiers[4];
+    const t = (y - tier[0]) / (tier[1] - tier[0]), hw = lerp(tier[2] * 0.3, tier[3], t) - 1;
+    const x = cx + Math.sin(u * 30) * hw;
+    if (Math.cos(u * 30) < -0.2) continue;
+    treeLights.push({ x: Math.round(x) - 45, y: Math.round(y) - 120, c: BULB_COLS[i % BULB_COLS.length], ph: rnd() * 6, sp: 1 + rnd() * 2, i });
+  }
+})();
+const STAR = ['....y....', '...yYy...', 'yyyYWYyyy', '.yYYWYYy.', '..yYYYy..', '.yYy.yYy.', 'yy.....yy'];
+function drawPresents(g, x, y) {
+  const box = (bx, by, w, h, c, rb) => { R(g, bx, by, w, h, c); R(g, bx, by, w, 1, 'rgba(255,255,255,.25)'); R(g, bx + Math.floor(w / 2), by, 1, h, rb); R(g, bx, by + Math.floor(h / 2), w, 1, rb); P(g, bx + Math.floor(w / 2) - 1, by - 1, rb); P(g, bx + Math.floor(w / 2) + 1, by - 1, rb); };
+  box(x, y - 8, 10, 8, '#b8283a', '#ffd34d'); box(x + 9, y - 6, 8, 6, '#2f6b3f', '#f3e6d2'); box(x + 3, y - 13, 7, 5, '#ff8cc6', '#fff4fb');
+}
+market.ents.push({ y: TREE.base, draw: (g, t) => {
+  g.drawImage(treeC, TREE.cx - 45, TREE.base - 112);
+  drawPresents(g, TREE.cx - 26, TREE.base); drawPresents(g, TREE.cx + 10, TREE.base + 1);
+  for (const b of treeLights) {
+    const br = 0.5 + 0.5 * Math.sin(t * 1.8 + b.ph + b.i * 0.3);
+    const x = TREE.cx + b.x, y = TREE.base + 8 + b.y;
+    glow(g, x, y, 5, b.c, 0.35 * br + 0.1); g.globalAlpha = 0.6 + 0.4 * br; P(g, x, y, `rgb(${b.c})`); g.globalAlpha = 1;
+  }
+  const sp = 0.75 + 0.25 * Math.sin(t * 2);
+  glow(g, TREE.cx, TREE.base - 104, 22, GOLD, 0.45 * sp); glow(g, TREE.cx, TREE.base - 104, 8, '255,250,220', 0.6 * sp);
+  pmap(g, STAR, { y: '#d4971e', Y: '#ffd34d', W: '#fffbe0' }, TREE.cx - 4, TREE.base - 108);
+} });
+addSolid(market, TREE.cx - 28, TREE.base - 12, 56, 15);
+
+// ----------------------------------------------------- Laternen
+function lampEnt(scene, x, base) {
+  scene.ents.push({ y: base, draw: (g, t) => {
+    ell(g, x, base, 5, 1, 'rgba(10,5,20,.5)');
+    R(g, x - 3, base - 3, 6, 3, '#1a1626'); R(g, x - 1, base - 44, 2, 41, '#221d33'); R(g, x - 1, base - 44, 1, 41, '#3a3450');
+    R(g, x - 2, base - 30, 4, 1, '#3a3450');
+    R(g, x - 4, base - 53, 8, 9, '#1a1626'); R(g, x - 3, base - 52, 6, 7, '#ffd98a'); R(g, x - 1, base - 52, 2, 7, '#fff2c8');
+    R(g, x - 5, base - 55, 10, 2, '#1a1626'); R(g, x - 1, base - 57, 2, 2, '#1a1626'); R(g, x - 5, base - 56, 10, 1, '#e6eaff');
+    R(g, x - 3, base - 27, 6, 3, '#d12a3c'); P(g, x - 3, base - 24, '#a01c2c'); P(g, x + 2, base - 24, '#a01c2c');
+    for (let i = 0; i < 5; i++) P(g, x - 2 + i, base - 28, '#2b6a3e');
+    const f = 0.85 + 0.15 * Math.sin(t * 9 + x) * Math.sin(t * 3.7);
+    glow(g, x, base - 48, 30, WARM, 0.42 * f); glow(g, x, base - 48, 9, '255,240,200', 0.5 * f);
+    glow(g, x, base + 2, 30, WARM, 0.22 * f, 0.35);
+  } });
+  addSolid(scene, x - 3, base - 3, 6, 4);
+}
+lampEnt(market, 188, 182); lampEnt(market, 292, 182);
+
+// ----------------------------------------------------- Brunnen
+const [fountC, fountG] = canvas(60, 50);
+(function () {
+  const g = fountG, cx = 30, b = 48;
+  R(g, cx - 3, b - 40, 6, 30, '#58557a'); R(g, cx - 3, b - 40, 2, 30, '#74719a'); R(g, cx - 5, b - 42, 10, 3, '#74719a'); R(g, cx - 4, b - 45, 8, 3, '#e6eaff');
+  circ(g, cx, b - 47, 2, '#8f8cb0'); R(g, cx - 2, b - 50, 4, 2, '#e6eaff');
+  R(g, cx + 3, b - 30, 6, 2, '#3a3654'); R(g, cx + 8, b - 29, 1, 4, '#cfe2ff'); R(g, cx + 7, b - 28, 1, 2, '#cfe2ff');
+  R(g, cx - 24, b - 14, 48, 14, '#4e4b6e'); R(g, cx - 24, b - 14, 48, 3, '#7b78a0'); R(g, cx - 22, b - 11, 44, 3, '#9fc3e0'); R(g, cx - 18, b - 11, 8, 1, '#d8ecff');
+  R(g, cx - 24, b - 16, 48, 2, '#e6eaff'); for (let i = -24; i < 24; i += 3) P(g, cx + i, b - 17, '#e6eaff');
+  for (let i = -22; i < 24; i += 8) R(g, cx + i, b - 8, 1, 7, '#3c3a58');
+  R(g, cx - 24, b - 1, 48, 1, '#2a2840');
+})();
+market.ents.push({ y: 232, draw: (g) => { ell(g, 100, 232, 26, 2, 'rgba(10,5,20,.4)'); g.drawImage(fountC, 70, 184); } });
+addSolid(market, 76, 218, 48, 15);
+
+// ----------------------------------------------------- Schneemann
+market.ents.push({ y: 214, draw: (g, t) => {
+  const x = 392, b = 214;
+  ell(g, x, b, 10, 2, 'rgba(10,5,20,.4)');
+  circ(g, x, b - 8, 8, '#a9aedc'); circ(g, x - 1, b - 9, 7, '#eef0ff');
+  circ(g, x, b - 20, 6, '#a9aedc'); circ(g, x - 1, b - 21, 5, '#eef0ff');
+  circ(g, x, b - 30, 4, '#a9aedc'); circ(g, x - 1, b - 31, 4, '#eef0ff');
+  P(g, x - 2, b - 32, '#1a1626'); P(g, x + 1, b - 32, '#1a1626'); R(g, x, b - 30, 3, 1, '#ff8a2a'); P(g, x + 3, b - 30, '#d86a1a');
+  for (let i = -2; i <= 2; i++) P(g, x + i, b - 28 + (Math.abs(i) === 2 ? -1 : 0), '#1a1626');
+  P(g, x, b - 22, '#1a1626'); P(g, x, b - 19, '#1a1626'); P(g, x, b - 11, '#1a1626');
+  R(g, x - 5, b - 26, 10, 2, '#d12a3c'); R(g, x + 2, b - 25, 2, 6, '#d12a3c'); P(g, x + 2, b - 19, '#ffd34d'); P(g, x + 3, b - 19, '#ffd34d');
+  R(g, x - 5, b - 36, 10, 1, '#1a1626'); R(g, x - 3, b - 42, 6, 6, '#1a1626'); R(g, x - 3, b - 38, 6, 1, '#b8283a');
+  const wave = Math.sin(t * 1.5) > 0.6 ? -1 : 0;
+  R(g, x - 13, b - 22 + wave, 7, 1, '#5a3420'); P(g, x - 14, b - 23 + wave, '#5a3420'); P(g, x - 14, b - 21 + wave, '#5a3420');
+  R(g, x + 6, b - 21, 7, 1, '#5a3420'); P(g, x + 13, b - 22, '#5a3420');
+} });
+addSolid(market, 384, 205, 16, 10);
+
+// ----------------------------------------------------- Bank
+market.ents.push({ y: 252, draw: (g) => {
+  const x = 150, b = 252;
+  ell(g, x + 16, b, 18, 2, 'rgba(10,5,20,.4)');
+  R(g, x + 2, b - 6, 2, 6, '#1a1626'); R(g, x + 28, b - 6, 2, 6, '#1a1626');
+  R(g, x, b - 9, 32, 3, '#7a4a2a'); R(g, x, b - 9, 32, 1, '#a06a3e'); R(g, x, b - 11, 32, 2, '#e6eaff');
+  R(g, x + 1, b - 18, 30, 2, '#6a3d22'); R(g, x + 1, b - 14, 30, 2, '#6a3d22'); R(g, x + 1, b - 18, 30, 1, '#e6eaff');
+  R(g, x + 2, b - 18, 2, 9, '#1a1626'); R(g, x + 28, b - 18, 2, 9, '#1a1626');
+  // Schal auf der Bank
+  R(g, x + 18, b - 11, 8, 2, '#ff8cc6'); R(g, x + 24, b - 10, 2, 5, '#ff8cc6'); P(g, x + 24, b - 5, '#fff4fb'); P(g, x + 25, b - 5, '#fff4fb');
+} });
+addSolid(market, 150, 243, 32, 10);
+
+// ----------------------------------------------------- Marroni-Wagen
+market.ents.push({ y: 246, draw: (g, t) => {
+  const x = 286, b = 246;
+  ell(g, x + 16, b, 20, 2, 'rgba(10,5,20,.45)');
+  R(g, x, b - 16, 32, 12, '#7a1e2a'); R(g, x, b - 16, 32, 2, '#a83242'); R(g, x, b - 6, 32, 2, '#4a121a');
+  txtC(g, 'MARRONI', x + 16, b - 13, '#ffd78a', 1, '#3a0a10');
+  circ(g, x + 6, b - 3, 3, '#1a1626'); circ(g, x + 6, b - 3, 1, '#7a6a5a'); circ(g, x + 26, b - 3, 3, '#1a1626'); circ(g, x + 26, b - 3, 1, '#7a6a5a');
+  R(g, x + 8, b - 24, 16, 8, '#2a2438'); R(g, x + 10, b - 22, 12, 4, '#ff7a2a'); for (let i = 0; i < 6; i++) P(g, x + 11 + i * 2, b - 22 + (i % 2), '#ffd34d');
+  R(g, x + 14, b - 32, 3, 8, '#2a2438');
+  R(g, x - 2, b - 36, 36, 3, '#d8344c'); for (let i = 0; i < 36; i += 6) R(g, x - 2 + i, b - 36, 3, 3, '#f3e6d2'); R(g, x - 2, b - 37, 36, 1, '#e6eaff');
+  R(g, x, b - 33, 1, 17, '#3a2015'); R(g, x + 31, b - 33, 1, 17, '#3a2015');
+  for (let i = 0; i < 4; i++) { circ(g, x + 11 + i * 3, b - 25, 1, '#6a3418'); }
+  const f = 0.8 + 0.2 * Math.sin(t * 11);
+  glow(g, x + 16, b - 20, 20, '255,130,50', 0.45 * f); glow(g, x + 16, b + 1, 26, '255,130,50', 0.2 * f, 0.35);
+} });
+market.steam.push({ x: 301, y: 213, rate: 0.18 });
+addSolid(market, 284, 236, 36, 11);
+
+// ----------------------------------------------------- Schlitten (Samichlaus)
+market.ents.push({ y: 252, draw: (g) => {
+  const x = 420, b = 252;
+  ell(g, x + 18, b, 22, 2, 'rgba(10,5,20,.45)');
+  R(g, x, b - 2, 38, 2, '#d4971e'); P(g, x - 1, b - 3, '#d4971e'); P(g, x - 2, b - 4, '#d4971e'); P(g, x - 2, b - 5, '#d4971e'); P(g, x + 38, b - 3, '#d4971e');
+  R(g, x + 6, b - 5, 1, 3, '#d4971e'); R(g, x + 30, b - 5, 1, 3, '#d4971e');
+  R(g, x + 2, b - 16, 34, 11, '#b8283a'); R(g, x + 2, b - 16, 34, 1, '#ffd34d'); R(g, x + 2, b - 6, 34, 1, '#7a1a26');
+  R(g, x + 30, b - 24, 6, 9, '#b8283a'); R(g, x + 30, b - 24, 6, 1, '#ffd34d'); R(g, x + 34, b - 26, 3, 2, '#ffd34d');
+  for (let i = 0; i < 6; i++) P(g, x + 6 + i * 4, b - 11, '#ffd34d');
+  // Sack mit Geschenken
+  circ(g, x + 14, b - 20, 6, '#8a6a4a'); circ(g, x + 13, b - 21, 5, '#a8865e'); R(g, x + 12, b - 27, 4, 2, '#6a4a2a');
+  R(g, x + 20, b - 23, 6, 6, '#2f6b3f'); R(g, x + 22, b - 23, 1, 6, '#ffd34d'); R(g, x + 4, b - 21, 5, 5, '#ff8cc6'); R(g, x + 6, b - 21, 1, 5, '#fff4fb');
+  R(g, x + 2, b - 17, 34, 1, '#e6eaff');
+} });
+addSolid(market, 418, 240, 40, 13);
+
+// ----------------------------------------------------- Briefkasten ans Christkind
+market.ents.push({ y: 204, draw: (g, t) => {
+  const x = 34, b = 204;
+  ell(g, x, b, 6, 1, 'rgba(10,5,20,.45)');
+  R(g, x - 1, b - 16, 2, 16, '#2a2438');
+  R(g, x - 7, b - 30, 14, 15, '#c8283c'); R(g, x - 7, b - 30, 14, 2, '#e85060'); R(g, x - 7, b - 16, 14, 1, '#7a1424');
+  R(g, x - 4, b - 26, 8, 2, '#3a0a12'); R(g, x - 3, b - 27, 5, 2, '#f3e6d2');
+  pmap(g, ['.y.y.', 'yyyyy', '.yyy.', '..y..'], { y: '#ffd34d' }, x - 2, b - 22);
+  R(g, x - 8, b - 32, 16, 2, '#e6eaff'); R(g, x - 6, b - 33, 12, 1, '#e6eaff');
+  R(g, x - 15, b - 44, 30, 9, '#c8924a'); R(g, x - 14, b - 43, 28, 7, '#3a1f14'); R(g, x, b - 35, 1, 3, '#2a2438');
+  txtC(g, 'BRIEFE', x, b - 42, '#ffd78a');
+  glow(g, x, b - 23, 14, PINK, 0.12 + 0.06 * Math.sin(t * 2));
+} });
+addSolid(market, 26, 196, 16, 9);
+
+// ----------------------------------------------------- Lichterketten über dem Platz
+const [marketBG, mg] = canvas(W, H);
+(function buildMarket() {
+  drawSky(mg); drawMountains(mg); drawTown(mg); drawGround(mg);
+  for (const s of STALLS) drawStall(mg, s, market);
+  const g = mg;
+  bulbString(market, -10, 14, 250, 6, 20, 7, '#120d1c', g);
+  bulbString(market, 230, 6, 490, 16, 22, 7, '#120d1c', g);
+  bulbString(market, -10, 44, TREE.cx, TREE.base - 106, 12, 7, '#120d1c', g);
+  bulbString(market, TREE.cx, TREE.base - 106, 490, 44, 12, 7, '#120d1c', g);
+  bulbString(market, 46, 85, 130, 85, 7, 7, '#120d1c', g);
+  bulbString(market, 350, 85, 434, 85, 7, 7, '#120d1c', g);
+  bulbString(market, 130, 85, 188, 128, 3, 7, '#120d1c', g);
+  bulbString(market, 292, 128, 350, 85, 3, 7, '#120d1c', g);
+  const dk = g.createLinearGradient(0, 0, 0, H); dk.addColorStop(0, 'rgba(6,3,20,0)'); dk.addColorStop(0.45, 'rgba(6,3,20,.12)'); dk.addColorStop(1, 'rgba(6,3,20,.38)');
+  g.fillStyle = dk; g.fillRect(0, 0, W, H);
+})();
+
+// ----------------------------------------------------- Vignette
+const [vignC, vg] = canvas(W, H);
+(function () {
+  const gr = vg.createRadialGradient(W / 2, H * 0.55, 90, W / 2, H * 0.55, 300);
+  gr.addColorStop(0, 'rgba(6,3,16,0)'); gr.addColorStop(1, 'rgba(6,3,16,.6)');
+  vg.fillStyle = gr; vg.fillRect(0, 0, W, H);
+})();
+
+// =====================================================================
+//  LÄDEN (Innenansichten)
+// =====================================================================
+function heartMap() { return ['.xxx.xxx.', 'xxxxxxxxx', 'xwxwxwxwx', 'xxxxxxxxx', '.xxxxxxx.', '..xxxxx..', '...xxx...', '....x....']; }
+const CAT_SLEEP = ['.k.k..........', 'kckck..kkkk...', 'kccckkkcccckk.', 'kcEccccccccccK', 'kccccccccccccK', '.kcccccccccckt', '..kkkkkkkkkkkt'];
+
+function buildShop(st) {
+  const sc = newScene('shop' + st.id, { x0: 14, x1: 466, y0: 158, y1: 263 });
+  sc.stall = st;
+  const [c, g] = canvas(W, H); sc.bg = c;
+  // Wand
+  for (let x = 0; x < W; x += 6) { R(g, x, 0, 6, 152, (x / 6) % 2 ? '#5f3522' : '#683b25'); R(g, x, 0, 1, 152, '#4a2818'); }
+  for (let i = 0; i < 160; i++) P(g, rnd() * W, rnd() * 140, '#53301e');
+  R(g, 0, 0, W, 10, '#24130c'); for (let x = 20; x < W; x += 60) R(g, x, 0, 6, 12, '#1a0d08');
+  R(g, 0, 136, W, 16, '#4a2818'); R(g, 0, 136, W, 2, '#7a4a2a'); for (let x = 0; x < W; x += 24) R(g, x, 138, 1, 14, '#3a1f12');
+  // Boden
+  for (let y = 152; y < H; y++) for (let x = 0; x < W; x++) {
+    const row = Math.floor((y - 152) / 7), off = (row * 37) % 50;
+    let col = (row % 2) ? '#7a4a2b' : '#83502e';
+    if ((y - 152) % 7 === 0) col = '#5a321c'; else if ((x + off) % 50 === 0) col = '#5a321c';
+    else if (hash2(x >> 2, y, 7) > 0.92) col = '#704226';
+    P(g, x, y, col);
+  }
+  R(g, 0, 152, W, 2, '#3a1f12');
+  // Teppich
+  for (let y = 196; y < 246; y++) { const hw = 70; R(g, 240 - hw, y, hw * 2, 1, (y < 199 || y > 242) ? '#c8924a' : ((y >> 2) % 2 ? '#8a2434' : '#7a1e2c')); }
+  for (let x = 174; x < 306; x += 8) { pmap(g, ['..y..', '.y.y.', 'y...y', '.y.y.', '..y..'], { y: '#c8924a' }, x, 217); }
+  R(g, 168, 196, 2, 50, '#c8924a'); R(g, 310, 196, 2, 50, '#c8924a');
+  // Fussmatte / Ausgang
+  R(g, 220, 258, 40, 10, '#5a4a2a'); for (let x = 222; x < 258; x += 2) R(g, x, 259, 1, 8, '#6e5c34');
+  txtC(g, 'AUSGANG', 240, 261, '#2a1a0a');
+  // Fenster
+  for (const wx of [24, 416]) {
+    R(g, wx - 2, 38, 44, 54, '#2a160e'); R(g, wx, 40, 40, 50, '#121032');
+    for (let y = 40; y < 90; y++) R(g, wx, y, 40, 1, y < 60 ? '#141136' : y < 76 ? '#1b1642' : '#251c4a');
+    for (let i = 0; i < 6; i++) P(g, wx + 2 + rnd() * 36, 41 + rnd() * 20, '#8f8ac4');
+    for (let x = 0; x < 40; x++) { const h = 3 + Math.floor(vnoise(x + wx, 0, 6, 3) * 6); R(g, wx + x, 90 - h, 1, h, '#2a2858'); }
+    R(g, wx, 80, 40, 10, '#3a3870'); R(g, wx + 19, 40, 2, 50, '#2a160e'); R(g, wx, 64, 40, 2, '#2a160e');
+    R(g, wx - 4, 90, 48, 4, '#7a4a2a'); R(g, wx - 4, 89, 48, 2, '#e6eaff');
+    for (let i = 0; i < 40; i += 3) P(g, wx + i, 41, '#e6eaff');
+    sc.decoDyn.push({ kind: 'window', x: wx, y: 40, w: 40, h: 50 });
+    sc.glows.push({ x: wx + 20, y: 65, r: 30, c: '120,130,220', a: 0.12 });
+  }
+  // Schild
+  const sname = st.name;
+  R(g, 240 - 52, 16, 104, 20, '#c8924a'); R(g, 240 - 51, 17, 102, 18, '#3a1f14'); txtC(g, sname, 240, 21, '#ffd78a', 2, '#1a0c06');
+  R(g, 240 - 40, 10, 1, 6, '#2a140c'); R(g, 240 + 39, 10, 1, 6, '#2a140c');
+  // Girlande oben
+  for (let x = 0; x < W; x++) { const y = 12 + Math.round(3 * Math.abs(Math.sin(x / 30 * Math.PI))); P(g, x, y, '#24573a'); P(g, x, y + 1, '#1a4029'); if (x % 3 === 0) P(g, x, y - 1, '#2d6a4a'); }
+  for (let x = 6; x < W; x += 12) sc.bulbs.push({ x, y: 15 + Math.round(3 * Math.abs(Math.sin(x / 30 * Math.PI))), c: BULB_COLS[(x / 12 | 0) % BULB_COLS.length], ph: rnd() * 6, sp: 1 + rnd() * 2, i: x / 12 });
+  // Regale
+  for (const sy of [78, 118]) {
+    R(g, 86, sy, 308, 4, '#9a6238'); R(g, 86, sy, 308, 1, '#c48a55'); R(g, 86, sy + 4, 308, 1, '#3a1f12');
+    for (const bx of [92, 240, 386]) { R(g, bx, sy + 4, 3, 6, '#5a321c'); P(g, bx + 1, sy + 10, '#5a321c'); }
+  }
+  // Laternen
+  for (const lx of [150, 330]) {
+    R(g, lx, 10, 1, 22, '#1a0d08'); R(g, lx - 4, 32, 9, 2, '#1a1626'); R(g, lx - 3, 34, 7, 9, '#1a1626'); R(g, lx - 2, 35, 5, 7, '#ffd98a'); R(g, lx, 35, 1, 7, '#fff2c8'); R(g, lx - 4, 43, 9, 2, '#1a1626');
+    sc.glows.push({ x: lx, y: 38, r: 80, c: WARM, a: 0.5, fl: 1 }); sc.glows.push({ x: lx, y: 175, r: 90, c: WARM, a: 0.22, sy: 0.4, fl: 1 }); sc.glows.push({ x: lx, y: 38, r: 10, c: '255,240,200', a: 0.5, fl: 1 });
+  }
+  // Katze
+  const catX = 444, catY = 186;
+  ell(g, catX, catY + 2, 13, 4, '#7a1e2c'); ell(g, catX, catY + 1, 12, 3, '#a83242');
+  sc.cat = { x: catX, y: catY, col: st.cat };
+  sc.ents.push({ y: catY + 3, draw: (gg, t) => {
+    const br = Math.sin(t * 1.6) > 0 ? 0 : 1;
+    pmap(gg, CAT_SLEEP, { k: '#1a1018', c: st.cat, K: '#1a1018', E: '#1a1018', t: st.cat }, catX - 7, catY - 6 + br);
+    if (Math.sin(t * 0.8) > 0.3) { const zz = (t * 0.8) % 1; txt(gg, 'Z', catX + 6 + zz * 6, catY - 12 - zz * 10, `rgba(255,240,220,${1 - zz})`); }
+  } });
+  sc.interact.push({ kind: 'cat', zone: { x: catX - 22, y: catY - 6, w: 44, h: 26 }, bx: catX, by: catY - 14 });
+  addSolid(sc, catX - 13, catY - 3, 26, 8);
+
+  decorateShop(st, sc, g);
+  const dk = g.createRadialGradient(240, 150, 60, 240, 150, 320); dk.addColorStop(0, 'rgba(10,4,18,.35)'); dk.addColorStop(1, 'rgba(10,4,18,.78)');
+  g.fillStyle = dk; g.fillRect(0, 0, W, H);
+  return sc;
+}
+
+// Gegenstand mit Zahl (Posten) registrieren
+const SPOTS = [];
+function spot(sceneId, day, px, py, zone) { SPOTS.push({ scene: sceneId, day, px, py, zone }); }
+function shelfSpot(sceneId, day, x, shelfY, itemH) { spot(sceneId, day, x, shelfY - itemH - 9, { x: x - 16, y: 156, w: 32, h: 16 }); }
+function floorSpot(sceneId, day, px, py, fx, fy, fw, fh) { spot(sceneId, day, px, py, { x: fx - 10, y: fy - 10, w: fw + 20, h: fh + 20 }); }
+
+function decorateShop(st, sc, g) {
+  const id = sc.id;
+  if (st.kind === 'gluehwein') {
+    for (let x = 100; x < 390; x += 13) { const red = (x / 13 | 0) % 3 !== 1; R(g, x, 70, 8, 8, red ? '#b8283a' : '#efe6d6'); R(g, x, 70, 8, 1, red ? '#e04a5a' : '#ffffff'); R(g, x + 8, 72, 2, 1, '#5a121a'); R(g, x + 9, 72, 1, 4, '#5a121a'); R(g, x + 8, 75, 2, 1, '#5a121a'); pmap(g, ['x.x', 'xxx', '.x.'], { x: red ? '#ffffff' : '#d8344c' }, x + 2, 72); }
+    shelfSpot(id, 15, 256, 78, 8);
+    for (let x = 100; x < 390; x += 18) { if (x > 300 && x < 340) continue; R(g, x + 2, 104, 4, 3, '#2a4a2a'); R(g, x, 107, 8, 11, '#1f4a2c'); R(g, x + 1, 108, 2, 9, '#3a7a4a'); R(g, x + 1, 111, 6, 4, '#e6d8b0'); }
+    const jar = (x, c, lid) => { R(g, x, 106, 12, 12, '#9fb7c9'); R(g, x + 1, 109, 10, 8, c); R(g, x - 1, 104, 14, 3, lid); R(g, x + 2, 107, 2, 9, 'rgba(255,255,255,.4)'); };
+    jar(304, '#8a4a22', '#d8344c'); jar(320, '#5a2a1a', '#e8b23a');
+    shelfSpot(id, 21, 316, 118, 14);
+    // Kessel auf Ofen
+    const kx = 120, kb = 206;
+    R(g, kx - 16, kb - 14, 32, 14, '#2a2438'); R(g, kx - 16, kb - 14, 32, 2, '#3e3854'); R(g, kx - 10, kb - 9, 20, 6, '#ff6a2a'); for (let i = 0; i < 9; i++) P(g, kx - 9 + i * 2, kb - 9 + (i % 2), '#ffd34d');
+    ell(g, kx, kb - 24, 15, 10, '#8a4a20'); ell(g, kx - 1, kb - 25, 13, 8, '#c07038'); R(g, kx - 12, kb - 33, 24, 3, '#e09a50'); R(g, kx - 10, kb - 34, 20, 2, '#6a1a2a');
+    R(g, kx - 18, kb - 30, 3, 2, '#5a3018'); R(g, kx + 15, kb - 30, 3, 2, '#5a3018');
+    sc.glows.push({ x: kx, y: kb - 6, r: 34, c: '255,120,50', a: 0.4, fl: 1 });
+    sc.steam.push({ x: kx, y: kb - 36, rate: 0.06 });
+    addSolid(sc, kx - 17, kb - 10, 34, 11);
+    floorSpot(id, 4, kx, kb - 50, kx - 17, kb - 14, 34, 14);
+    // Fässer
+    const barrel = (x, b) => { R(g, x - 9, b - 18, 18, 18, '#7a4a2a'); for (let i = -9; i < 9; i += 3) R(g, x + i, b - 18, 1, 18, '#5a321c'); R(g, x - 9, b - 15, 18, 2, '#3a3448'); R(g, x - 9, b - 5, 18, 2, '#3a3448'); R(g, x - 9, b - 18, 18, 1, '#a0683e'); };
+    barrel(350, 210); barrel(370, 210); barrel(360, 192);
+    addSolid(sc, 340, 200, 40, 11);
+    floorSpot(id, 10, 360, 164, 340, 192, 40, 18);
+  } else if (st.kind === 'lebkuchen') {
+    for (let x = 100; x < 390; x += 22) {
+      R(g, x + 4, 82, 1, 6, '#d8344c');
+      pmap(g, heartMap(), { x: (x / 22 | 0) % 2 ? '#8a4a22' : '#a0602e', w: '#fff3e0' }, x, 88);
+      if ((x / 22 | 0) % 3 === 0) R(g, x + 2, 92, 5, 1, '#ff8cc6');
+    }
+    spot(id, 2, 150, 86, { x: 134, y: 156, w: 32, h: 16 });
+    for (let x = 98; x < 390; x += 20) { if (x > 200 && x < 250) continue; R(g, x, 106, 12, 12, '#cfe2ee'); R(g, x + 1, 108, 10, 9, ['#c88a50', '#e8d0a0', '#8a4a22'][(x / 20 | 0) % 3]); R(g, x - 1, 104, 14, 3, '#b8283a'); }
+    R(g, 222, 100, 18, 18, '#cfe2ee'); R(g, 223, 104, 16, 13, '#c88a50'); for (let i = 0; i < 6; i++) circ(g, 226 + (i % 3) * 5, 108 + (i / 3 | 0) * 5, 1, '#7a3a1a'); R(g, 220, 97, 22, 4, '#2f6b3f'); R(g, 229, 95, 4, 2, '#2f6b3f');
+    shelfSpot(id, 16, 231, 118, 22);
+    for (let x = 100; x < 390; x += 9) { circ(g, x, 74, 3, (x / 9 | 0) % 2 ? '#c88a50' : '#e8c890'); P(g, x, 73, '#fff3e0'); }
+    // Tisch mit Lebkuchenhaus
+    const tx = 350, tb = 206;
+    R(g, tx - 22, tb - 16, 44, 4, '#9a6238'); R(g, tx - 22, tb - 16, 44, 1, '#c48a55'); R(g, tx - 20, tb - 12, 3, 12, '#5a321c'); R(g, tx + 17, tb - 12, 3, 12, '#5a321c');
+    R(g, tx - 12, tb - 30, 24, 14, '#a0602e'); for (let i = 0; i < 16; i++) { R(g, tx - 14 + i, tb - 31 - i * 0.7, 1, 2, '#fff3e0'); R(g, tx + 14 - i, tb - 31 - i * 0.7, 1, 2, '#fff3e0'); }
+    for (let i = 0; i < 12; i++) R(g, tx - 12 + i, tb - 30 - i, 24 - i * 2, 1, '#8a4a22');
+    R(g, tx - 3, tb - 24, 6, 8, '#5a2a12'); R(g, tx - 9, tb - 27, 4, 4, '#ffd98a'); R(g, tx + 5, tb - 27, 4, 4, '#ffd98a');
+    for (let i = 0; i < 6; i++) P(g, tx - 11 + i * 4, tb - 17, ['#d8344c', '#2f6b3f', '#e8b23a'][i % 3]);
+    sc.glows.push({ x: tx, y: tb - 24, r: 14, c: WARM, a: 0.3 });
+    addSolid(sc, tx - 22, tb - 8, 44, 9);
+    floorSpot(id, 9, tx, tb - 54, tx - 22, tb - 16, 44, 16);
+    // Korb mit Mailänderli
+    const bx = 130, bb = 214;
+    ell(g, bx, bb - 6, 14, 6, '#8a5a2a'); for (let i = -12; i < 13; i += 3) R(g, bx + i, bb - 10, 1, 8, '#6a4220'); R(g, bx - 14, bb - 12, 28, 2, '#a87a42');
+    for (let i = 0; i < 9; i++) { const cx2 = bx - 10 + (i % 5) * 5, cy2 = bb - 15 + (i / 5 | 0) * 3; pmap(g, ['.y.', 'yYy', '.y.'], { y: '#e8b23a', Y: '#ffd98a' }, cx2, cy2); }
+    for (let a = 3.3; a < 6.2; a += 0.1) P(g, bx + Math.cos(a) * 12, bb - 14 + Math.sin(a) * 8, '#6a4220');
+    addSolid(sc, bx - 14, bb - 10, 28, 11);
+    floorSpot(id, 22, bx, bb - 34, bx - 14, bb - 12, 28, 12);
+  } else if (st.kind === 'kerzen') {
+    const candle = (x, b, w, h, c) => { R(g, x, b - h, w, h, c); R(g, x, b - h, 1, h, 'rgba(255,255,255,.3)'); R(g, x + (w >> 1), b - h - 1, 1, 1, '#2a1a1a'); sc.flames.push({ x: x + (w >> 1), y: b - h - 2, s: w > 4 ? 1 : 0 }); };
+    const cols = ['#f3e2c0', '#d8344c', '#e8b23a', '#7a2a6a', '#ff8cc6', '#2f6b3f'];
+    for (let x = 98, i = 0; x < 390; x += 10, i++) candle(x, 78, 4, 6 + (i * 7) % 9, cols[i % 6]);
+    for (let x = 100, i = 0; x < 390; x += 14, i++) candle(x, 118, 6, 8 + (i * 5) % 8, cols[(i + 2) % 6]);
+    shelfSpot(id, 5, 198, 78, 14); shelfSpot(id, 12, 296, 118, 16);
+    // Kerzenleuchter
+    const lx = 120, lb = 212;
+    R(g, lx - 6, lb - 3, 12, 3, '#c98f2a'); R(g, lx - 1, lb - 30, 2, 27, '#c98f2a'); R(g, lx - 14, lb - 30, 28, 2, '#c98f2a'); R(g, lx - 14, lb - 34, 2, 4, '#c98f2a'); R(g, lx + 12, lb - 34, 2, 4, '#c98f2a'); R(g, lx - 7, lb - 33, 2, 3, '#c98f2a'); R(g, lx + 5, lb - 33, 2, 3, '#c98f2a');
+    for (const ox of [-14, -7, 0, 6, 12]) candle(lx + ox - (ox === 0 ? 1 : 0), lb - 33 - (ox === 0 ? 3 : 0), 2, 8, '#f3e2c0');
+    addSolid(sc, lx - 8, lb - 5, 16, 6);
+    floorSpot(id, 18, lx, lb - 62, lx - 14, lb - 12, 28, 12);
+    // Kiste mit grosser Kerze
+    const kx = 350, kb = 210;
+    R(g, kx - 16, kb - 14, 32, 14, '#8a5a2a'); R(g, kx - 16, kb - 14, 32, 1, '#b07a42'); R(g, kx - 16, kb - 8, 32, 1, '#5a3a1a'); R(g, kx - 16, kb - 14, 2, 14, '#5a3a1a'); R(g, kx + 14, kb - 14, 2, 14, '#5a3a1a');
+    candle(kx - 5, kb - 14, 10, 22, '#d8344c'); candle(kx - 13, kb - 14, 5, 10, '#f3e2c0'); candle(kx + 8, kb - 14, 5, 13, '#e8b23a');
+    for (let i = 0; i < 5; i++) P(g, kx - 4 + i * 2, kb - 30 + (i % 2) * 3, '#e8b23a');
+    addSolid(sc, kx - 16, kb - 8, 32, 9);
+    floorSpot(id, 23, kx, kb - 52, kx - 16, kb - 14, 32, 14);
+  } else {
+    // Teddy
+    const ted = (x, b, c) => { circ(g, x, b - 6, 6, c); circ(g, x, b - 15, 5, c); circ(g, x - 4, b - 19, 2, c); circ(g, x + 4, b - 19, 2, c); circ(g, x, b - 13, 2, '#e8c890'); P(g, x, b - 14, '#1a1018'); P(g, x - 2, b - 16, '#1a1018'); P(g, x + 2, b - 16, '#1a1018'); R(g, x - 3, b - 10, 6, 1, '#d8344c'); P(g, x, b - 9, '#d8344c'); };
+    ted(196, 78, '#9a6a3a'); ted(120, 78, '#c8a070'); ted(330, 78, '#7a4a2a');
+    shelfSpot(id, 13, 196, 78, 20);
+    for (let x = 140; x < 310; x += 9) { if (x > 175 && x < 215) continue; R(g, x, 70, 7, 8, ['#d8344c', '#e8b23a', '#3a6ab8', '#2f6b3f'][(x / 9 | 0) % 4]); txt(g, 'ABCD'[(x / 9 | 0) % 4], x + 2, 71, '#fff4e0'); }
+    for (let x = 350; x < 392; x += 8) { circ(g, x, 74, 3, ['#ff8cc6', '#c8d0ff', '#ffd34d'][(x / 8 | 0) % 3]); }
+    // Zug auf Regal 2
+    R(g, 110, 108, 18, 8, '#b8283a'); R(g, 116, 102, 8, 6, '#b8283a'); R(g, 112, 104, 3, 4, '#2a2438'); R(g, 118, 104, 4, 3, '#ffd98a'); R(g, 128, 112, 4, 3, '#2a2438');
+    for (const [wx, cc] of [[134, '#2f6b3f'], [156, '#3a6ab8'], [178, '#e8b23a']]) { R(g, wx, 108, 18, 8, cc); R(g, wx - 2, 112, 2, 1, '#2a2438'); }
+    for (let x = 112; x < 196; x += 6) circ(g, x + 2, 117, 1, '#1a1018');
+    for (let x = 220; x < 390; x += 16) { R(g, x, 104, 10, 14, ['#ff8cc6', '#c8d0ff', '#e8b23a'][(x / 16 | 0) % 3]); circ(g, x + 5, 101, 3, '#f7cfb0'); R(g, x + 2, 98, 6, 2, '#7a4526'); }
+    // Schaukelpferd
+    const hx = 130, hb = 214;
+    for (let i = -16; i <= 16; i++) P(g, hx + i, hb - 2 - Math.round((i * i) / 50), '#7a4a2a'), P(g, hx + i, hb - 1 - Math.round((i * i) / 50), '#5a321c');
+    R(g, hx - 10, hb - 10, 2, 7, '#5a321c'); R(g, hx + 8, hb - 10, 2, 7, '#5a321c');
+    R(g, hx - 12, hb - 18, 24, 8, '#f3e6d2'); R(g, hx - 12, hb - 18, 24, 1, '#ffffff'); R(g, hx + 8, hb - 28, 6, 12, '#f3e6d2'); R(g, hx + 10, hb - 30, 9, 6, '#f3e6d2'); P(g, hx + 15, hb - 28, '#1a1018');
+    for (let i = 0; i < 6; i++) R(g, hx + 7, hb - 29 + i * 2, 2, 2, '#d8344c'); R(g, hx - 15, hb - 18, 3, 8, '#d8344c'); R(g, hx - 4, hb - 18, 8, 3, '#3a6ab8'); R(g, hx - 4, hb - 15, 1, 4, '#ffd34d');
+    addSolid(sc, hx - 16, hb - 8, 32, 9);
+    floorSpot(id, 7, hx, hb - 44, hx - 16, hb - 18, 32, 18);
+    // Nussknacker
+    const nx = 350, nb = 214;
+    R(g, nx - 6, nb - 3, 12, 3, '#2a2438'); R(g, nx - 4, nb - 14, 3, 11, '#1a1626'); R(g, nx + 1, nb - 14, 3, 11, '#1a1626');
+    R(g, nx - 6, nb - 28, 12, 14, '#b8283a'); R(g, nx - 6, nb - 18, 12, 2, '#1a1626'); for (let i = 0; i < 3; i++) P(g, nx, nb - 26 + i * 3, '#ffd34d');
+    R(g, nx - 8, nb - 27, 2, 10, '#b8283a'); R(g, nx + 6, nb - 27, 2, 10, '#b8283a');
+    R(g, nx - 5, nb - 38, 10, 10, '#f7cfb0'); R(g, nx - 5, nb - 31, 10, 3, '#f3f3f3'); P(g, nx - 2, nb - 35, '#1a1018'); P(g, nx + 2, nb - 35, '#1a1018'); R(g, nx - 1, nb - 32, 2, 1, '#1a1018');
+    R(g, nx - 6, nb - 46, 12, 8, '#1a1626'); R(g, nx - 6, nb - 40, 12, 2, '#ffd34d'); R(g, nx - 1, nb - 49, 2, 3, '#d8344c');
+    addSolid(sc, nx - 7, nb - 5, 14, 6);
+    floorSpot(id, 19, nx, nb - 60, nx - 8, nb - 14, 16, 14);
+  }
+}
+for (const st of STALLS) buildShop(st);
+
+// Posten auf dem Markt
+floorSpot('market', 1, TREE.cx - 20, TREE.base - 28, TREE.cx - 30, TREE.base - 12, 22, 16);
+spot('market', 24, TREE.cx + 10, TREE.base - 118, { x: TREE.cx - 6, y: TREE.base - 4, w: 34, h: 18 });
+floorSpot('market', 3, 392, 160, 384, 205, 16, 10);
+floorSpot('market', 6, 440, 218, 418, 240, 40, 13);
+floorSpot('market', 8, 100, 176, 76, 218, 48, 15);
+floorSpot('market', 11, 34, 146, 26, 196, 16, 9);
+floorSpot('market', 14, 302, 196, 284, 236, 36, 11);
+floorSpot('market', 17, 166, 226, 150, 243, 32, 10);
+floorSpot('market', 20, 188, 114, 182, 176, 12, 8);
+
+// =====================================================================
+//  Partikel
+// =====================================================================
+const snow = [];
+for (let i = 0; i < 140; i++) snow.push({ x: rnd() * W, y: rnd() * H, s: rnd() < 0.2 ? 2 : 1, v: 6 + rnd() * 14, ph: rnd() * 6 });
+let steamP = [], sparks = [], burst = [];
+function updateParticles(dt, sc) {
+  for (const f of snow) { f.y += f.v * dt * (f.s === 2 ? 1.4 : 1); f.x += Math.sin(f.ph + f.y * 0.03) * 6 * dt; if (f.y > H) { f.y = -2; f.x = rnd() * W; } }
+  for (const e of sc.steam) if (rnd() < e.rate) steamP.push({ x: e.x + (rnd() - 0.5) * 4, y: e.y, life: 0, max: 1.5 + rnd(), sc: sc.id });
+  steamP = steamP.filter(p => { p.life += dt; p.y -= 9 * dt; p.x += Math.sin(p.life * 3 + p.y) * 4 * dt; return p.life < p.max; });
+  if (player.moving && rnd() < 0.35) sparks.push({ x: player.x + (rnd() - 0.5) * 10, y: player.y - 4 - rnd() * 12, life: 0, c: rnd() > 0.5 ? '#ffd98a' : '#ffb0dc' });
+  sparks = sparks.filter(p => { p.life += dt; p.y -= 6 * dt; return p.life < 0.6; });
+  burst = burst.filter(p => { p.life += dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 60 * dt; return p.life < p.max; });
+}
+function spawnBurst(x, y) {
+  for (let i = 0; i < 46; i++) { const a = rnd() * 6.28, v = 30 + rnd() * 70; burst.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 40, life: 0, max: 0.8 + rnd() * 0.6, c: ['#ffd34d', '#ff8cc6', '#fff4e0', '#ff5a7a'][i % 4] }); }
+}
+
+// =====================================================================
+//  Steuerung
+// =====================================================================
+const keys = {};
+let current = market, fade = 0, fadeTo = null, uiOpen = null, started = false;
+addEventListener('keydown', e => {
+  if (!started) return;
+  if (document.activeElement && document.activeElement.tagName === 'INPUT') return;
+  const k = e.key;
+  if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(k)) e.preventDefault();
+  if (uiOpen) {
+    if (['e', 'E', ' ', 'Enter', 'Escape'].includes(k) && !e.repeat) closeUI();
+    return;
+  }
+  keys[k] = true;
+  if ((k === 'e' || k === 'E' || k === ' ' || k === 'Enter') && !e.repeat) interact();
+  if (k === 'Escape' && current !== market) leaveShop();
+  if ((k === 'k' || k === 'K') && !e.repeat) openCalendar();
+  if ((k === 'm' || k === 'M') && !e.repeat) toggleMusic();
+});
+addEventListener('keyup', e => { keys[e.key] = false; });
+addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
+
+function blocked(sc, x, y) {
+  const b = sc.bounds;
+  if (x < b.x0 || x > b.x1 || y < b.y0 || y > b.y1) return true;
+  for (const s of sc.solids) if (x + 4 > s.x && x - 4 < s.x + s.w && y + 1 > s.y && y - 2 < s.y + s.h) return true;
+  return false;
+}
+function inZone(z) { return player.x >= z.x && player.x <= z.x + z.w && player.y >= z.y && player.y <= z.y + z.h; }
+function spotsIn(sc) { return SPOTS.filter(s => s.scene === sc.id); }
+function nearest() {
+  let best = null, bd = 1e9;
+  const cands = current.interact.concat(spotsIn(current).map(s => ({ kind: 'spot', spot: s, zone: s.zone, bx: s.px, by: s.py })));
+  for (const it of cands) {
+    if (!inZone(it.zone)) continue;
+    const cx = it.zone.x + it.zone.w / 2, cy = it.zone.y + it.zone.h / 2, d = (cx - player.x) ** 2 + (cy - player.y) ** 2;
+    if (d < bd) { bd = d; best = it; }
+  }
+  return best;
+}
+function interact() {
+  if (fadeTo) return;
+  const it = nearest();
+  if (!it) return;
+  if (it.kind === 'door') enterShop(it.stall);
+  else if (it.kind === 'cat') {
+    const days = spotsIn(current).filter(s => s.day <= unlocked && !found.has(s.day)).map(s => s.day);
+    if (days.length) say(days.includes(unlocked) ? '*schnurr* … Psst! Hier drin ist heute etwas für dich versteckt.' : '*schnurr* … Hier liegt noch ein Türchen herum, das du verpasst hast!');
+    else say(['*schnurr* … Heute nicht hier, Prinzessin.', 'Miau! Die Katze blinzelt dich verschlafen an.', '*schnurr* … Vielleicht draussen auf dem Markt?'][Math.floor(rnd() * 3)]);
+  } else if (it.kind === 'spot') {
+    const s = it.spot;
+    if (s.day > unlocked) {
+      const n = s.day - unlocked;
+      say(['Hmm… hier glitzert noch nichts.', 'Da ist etwas versteckt… aber es ist noch zu früh!', 'Hier ist noch alles still. Vielleicht in ein paar Tagen?'][s.day % 3] + (n <= 3 ? ` (Noch ${n} ${n === 1 ? 'Tag' : 'Tage'}…)` : ''));
+    } else {
+      const first = !found.has(s.day);
+      found.add(s.day); saveFound(); updateHUD();
+      if (first) { spawnBurst(s.px, s.py + 4); chime(); setTimeout(() => openDoor(s.day), 700); }
+      else openDoor(s.day);
+    }
+  }
+}
+
+function enterShop(id) { fadeTo = { scene: scenes['shop' + id], x: 240, y: 252, dir: 'up' }; }
+function leaveShop() {
+  if (fadeTo) return;
+  const st = current.stall, G = stallGeom(st);
+  fadeTo = { scene: market, x: G.dx + G.dw / 2, y: 176, dir: 'down' };
+}
+
+function update(dt) {
+  if (fadeTo) {
+    fade += dt * 4;
+    if (fade >= 1) { current = fadeTo.scene; player.x = fadeTo.x; player.y = fadeTo.y; player.dir = fadeTo.dir; fadeTo = null; fade = 1; if (current !== market) { const n = spotsIn(current).length; } }
+    player.moving = false;
+  } else if (fade > 0) fade = Math.max(0, fade - dt * 3);
+  if (!fadeTo && !uiOpen && started) {
+    let vx = 0, vy = 0;
+    if (keys.ArrowLeft || keys.a || keys.A) vx -= 1;
+    if (keys.ArrowRight || keys.d || keys.D) vx += 1;
+    if (keys.ArrowUp || keys.w || keys.W) vy -= 1;
+    if (keys.ArrowDown || keys.s || keys.S) vy += 1;
+    player.moving = !!(vx || vy);
+    if (player.moving) {
+      const len = Math.hypot(vx, vy), sp = 62;
+      vx = vx / len * sp * dt; vy = vy / len * sp * dt;
+      if (Math.abs(vx) > 0.0001) player.dir = vx < 0 ? 'left' : 'right';
+      if (Math.abs(vy) > Math.abs(vx) * 1.2) player.dir = vy < 0 ? 'up' : 'down';
+      if (!blocked(current, player.x + vx, player.y)) player.x += vx;
+      if (!blocked(current, player.x, player.y + vy)) player.y += vy;
+      player.anim += dt;
+      if (current !== market && player.y >= current.bounds.y1 - 3 && player.x > 214 && player.x < 266 && vy > 0) leaveShop();
+    }
+  }
+  updateParticles(dt, current);
+}
+
+// =====================================================================
+//  Zeichnen
+// =====================================================================
+function drawGlows(g, sc, t) {
+  for (const l of sc.glows) {
+    const f = l.fl ? 0.88 + 0.12 * Math.sin(t * 7 + l.x) * Math.sin(t * 2.3 + l.y) : 1;
+    glow(g, l.x, l.y, l.r, l.c, l.a * f, l.sy || 1);
+  }
+}
+function drawFlames(g, sc, t) {
+  for (const f of sc.flames) {
+    const k = Math.sin(t * 13 + f.x * 1.7) * Math.sin(t * 7.3 + f.x), h = (f.s ? 3 : 2) + (k > 0.3 ? 1 : 0);
+    R(g, f.x, f.y - h + 1, 1, h, '#ffb23c'); P(g, f.x, f.y, '#fff2b0'); if (f.s) { P(g, f.x - 1, f.y, '#ff8a2a'); P(g, f.x + 1, f.y, '#ff8a2a'); }
+    glow(g, f.x, f.y - 1, f.s ? 12 : 8, CANDLE, 0.42 + k * 0.08);
+  }
+}
+function drawSteam(g, sc) {
+  for (const p of steamP) { if (p.sc !== sc.id) continue; g.globalAlpha = 0.35 * (1 - p.life / p.max); R(g, p.x, p.y, p.life > 0.8 ? 2 : 1, p.life > 0.8 ? 2 : 1, '#e8e4f8'); }
+  g.globalAlpha = 1;
+}
+function drawPlaque(g, s, t) {
+  const isFound = found.has(s.day), open = s.day <= unlocked;
+  if (!open) return;
+  const d = Math.hypot(player.x - s.px, player.y - (s.py + 20));
+  const bob = isFound ? 0 : Math.round(Math.sin(t * 3 + s.day) * 1.2);
+  const str = String(s.day), w = txtW(str) + 6, x = Math.round(s.px - w / 2), y = s.py + bob;
+  let a = isFound ? 0.85 : clamp(1.7 - d / 120, 0, 1);
+  if (!isFound) {
+    const tw = 0.5 + 0.5 * Math.sin(t * 4 + s.day * 1.3);
+    glow(g, s.px, y + 4, 14, GOLD, 0.3 + tw * 0.3);
+    for (let i = 0; i < 3; i++) { const ang = t * 1.6 + i * 2.1 + s.day, rr = 9 + Math.sin(t * 2 + i) * 2; const sa = 0.5 + 0.5 * Math.sin(t * 5 + i * 2); g.globalAlpha = sa; P(g, s.px + Math.cos(ang) * rr, y + 4 + Math.sin(ang) * rr * 0.7, i % 2 ? '#ffd98a' : '#fff4e0'); }
+    g.globalAlpha = 1;
+  }
+  if (a <= 0.02) return;
+  g.globalAlpha = a;
+  R(g, x - 1, y - 1, w + 2, 9, '#ffd34d'); R(g, x, y, w, 7, isFound ? '#2f6b3f' : '#b8283a');
+  R(g, x, y, w, 1, isFound ? '#4a9a5e' : '#e04a5a');
+  txt(g, str, x + 3, y + 1, '#fff4e0');
+  if (isFound) pmap(g, ['.y.', 'yyy', '.y.'], { y: '#ffd34d' }, x + w - 1, y - 3);
+  g.globalAlpha = 1;
+}
+function drawPrompt(g, t) {
+  if (fadeTo || uiOpen) return;
+  const it = nearest(); if (!it) return;
+  if (it.kind === 'spot' && it.spot.day > unlocked) return;
+  const x = Math.round(player.x), y = Math.round(player.y - 36 + Math.sin(t * 5) * 1.2);
+  R(g, x - 5, y, 11, 9, '#2a1426'); R(g, x - 4, y + 1, 9, 7, '#fff4e0'); R(g, x - 4, y + 7, 9, 1, '#d8c8b8'); P(g, x, y + 9, '#2a1426');
+  txt(g, 'E', x - 1, y + 2, '#b8283a');
+}
+function drawWindowsDyn(g, sc, t) {
+  for (const w of sc.decoDyn) if (w.kind === 'window') {
+    for (let i = 0; i < 12; i++) { const fy = (t * (8 + i % 4 * 3) + i * 17) % w.h, fx = (i * 7.3 + Math.sin(t + i) * 3) % w.w; P(g, w.x + Math.abs(fx), w.y + fy, '#e6eaff'); }
+  }
+}
+
+function render(t) {
+  const g = ctx, sc = current;
+  if (sc === market) {
+    g.drawImage(marketBG, 0, 0);
+    for (let i = 0; i < 14; i++) { const x = (i * 97 + 31) % W, y = (i * 53 + 7) % 84; const a = 0.5 + 0.5 * Math.sin(t * (1 + i % 3) + i); g.globalAlpha = a; P(g, x, y, '#fff8e0'); if (a > 0.9) { P(g, x - 1, y, '#8f8ac4'); P(g, x + 1, y, '#8f8ac4'); P(g, x, y - 1, '#8f8ac4'); P(g, x, y + 1, '#8f8ac4'); } }
+    g.globalAlpha = 1;
+  } else {
+    g.drawImage(sc.bg, 0, 0);
+    drawWindowsDyn(g, sc, t);
+  }
+  drawFlames(g, sc, t);
+  const ents = sc.ents.concat([{ y: player.y, draw: drawPlayer }]);
+  ents.sort((a, b) => a.y - b.y);
+  for (const e of ents) e.draw(g, t);
+  drawGlows(g, sc, t);
+  drawSteam(g, sc);
+  for (const p of sparks) { g.globalAlpha = 1 - p.life / 0.6; P(g, p.x, p.y, p.c); }
+  g.globalAlpha = 1;
+  for (const s of spotsIn(sc)) drawPlaque(g, s, t);
+  drawBulbs(g, sc, t);
+  if (sc === market) for (const f of snow) { g.globalAlpha = f.s === 2 ? 0.95 : 0.7; R(g, f.x, f.y, f.s, f.s, '#eef0ff'); }
+  g.globalAlpha = 1;
+  for (const p of burst) { g.globalAlpha = 1 - p.life / p.max; R(g, p.x, p.y, 2, 2, p.c); }
+  g.globalAlpha = 1;
+  g.drawImage(vignC, 0, 0);
+  drawPrompt(g, t);
+  if (fade > 0) { g.globalAlpha = clamp(fade, 0, 1); R(g, 0, 0, W, H, '#05030c'); g.globalAlpha = 1; }
+}
+
+let last = performance.now();
+function loop(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  update(dt); render(now / 1000);
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+
+// =====================================================================
+//  UI: Dialog, Türchen, Kalender
+// =====================================================================
+function say(text) { $('dialogText').textContent = text; $('dialog').classList.remove('hidden'); uiOpen = 'dialog'; }
+function closeUI() {
+  if (uiOpen === 'dialog') $('dialog').classList.add('hidden');
+  if (uiOpen === 'modal') { $('modal').classList.add('hidden'); $('mBody').innerHTML = ''; }
+  if (uiOpen === 'cal') $('cal').classList.add('hidden');
+  uiOpen = null; for (const k in keys) keys[k] = false;
+}
+$('dialog').addEventListener('click', closeUI);
+$('mClose').addEventListener('click', closeUI);
+$('calClose').addEventListener('click', closeUI);
+$('hudRight').addEventListener('click', () => { if (started && !uiOpen) openCalendar(); });
+
+let PASSWORD = null;
+const doorCache = {};
+async function loadDoor(day) {
+  if (doorCache[day]) return doorCache[day];
+  const r = await fetch(`tuerchen/${String(day).padStart(2, '0')}.bin`, { cache: 'no-cache' });
+  if (!r.ok) throw new Error('missing');
+  const data = await LOU.decrypt(await r.arrayBuffer(), PASSWORD || '');
+  doorCache[day] = data; return data;
+}
+function el(tag, attrs = {}, text) { const e = document.createElement(tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (text != null) e.textContent = text; return e; }
+async function openDoor(day) {
+  if (uiOpen) closeUI();
+  $('mNum').textContent = `${day}. Dezember`;
+  $('mTitle').textContent = 'Wird geöffnet…';
+  const body = $('mBody'); body.innerHTML = '';
+  $('modal').classList.remove('hidden'); uiOpen = 'modal';
+  try {
+    const d = await loadDoor(day);
+    $('mTitle').textContent = d.title || `Türchen ${day}`;
+    if (d.image) body.appendChild(el('img', { src: d.image, alt: '' }));
+    if (d.video) { const v = el('video', { src: d.video, controls: '' }); body.appendChild(v); }
+    if (d.audio) body.appendChild(el('audio', { src: d.audio, controls: '' }));
+    if (d.text) body.appendChild(el('p', {}, d.text));
+    if (d.file && d.file.data) {
+      const a = el('a', { href: d.file.data, download: d.file.name || 'gutschein', class: 'btn pink' }, d.file.label || '🎁 Gutschein herunterladen');
+      body.appendChild(a);
+    }
+    if (d.link) { const a = el('a', { href: d.link, target: '_blank', rel: 'noopener', class: 'btn pink' }, d.linkLabel || 'Öffnen ✨'); body.appendChild(el('div')).appendChild(a); }
+  } catch (e) {
+    $('mTitle').textContent = `Türchen ${day}`;
+    body.appendChild(el('p', {}, e.message === 'missing'
+      ? 'Dieses Türchen wird gerade noch liebevoll vorbereitet… ✨\nSchau später nochmals vorbei!'
+      : 'Hoppla, dieses Türchen klemmt. (Passwort falsch oder Datei beschädigt.)'));
+  }
+}
+function openCalendar() {
+  const grid = $('calGrid'); grid.innerHTML = '';
+  for (let d = 1; d <= 24; d++) {
+    const c = el('div', {}, String(d));
+    if (found.has(d)) { c.className = 'found'; c.title = 'Nochmals öffnen'; c.addEventListener('click', () => openDoor(d)); }
+    else if (d <= unlocked) { c.className = 'open'; c.textContent = '?'; c.title = 'Noch nicht gefunden'; }
+    if (d === unlocked) c.classList.add('today');
+    grid.appendChild(c);
+  }
+  $('cal').classList.remove('hidden'); uiOpen = 'cal';
+}
+function updateHUD() {
+  const n = [...found].filter(d => d <= 24).length;
+  $('hudDate').textContent = unlocked === 0 ? 'Bald geht\'s los!' : (unlocked >= 24 && !TEST && today.m !== 12 ? 'Frohe Weihnachten!' : `${unlocked}. Dezember`) + (TEST ? ' (Test)' : '');
+  $('hudFound').textContent = `🎁 ${n} / ${Math.max(unlocked, 0)} gefunden`;
+}
+
+// =====================================================================
+//  Musik (kleine Spieluhr mit «Stille Nacht»)
+// =====================================================================
+let actx = null, musicOn = false, musicTimer = null;
+function audio() { if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)(); if (actx.state === 'suspended') actx.resume(); return actx; }
+function bell(freq, t0, dur, vol = 0.12, type = 'sine') {
+  const a = audio(), o = a.createOscillator(), o2 = a.createOscillator(), gn = a.createGain();
+  o.type = type; o.frequency.value = freq; o2.type = 'sine'; o2.frequency.value = freq * 2.01;
+  const g2 = a.createGain(); g2.gain.value = 0.25;
+  o.connect(gn); o2.connect(g2); g2.connect(gn); gn.connect(a.destination);
+  gn.gain.setValueAtTime(0.0001, t0); gn.gain.exponentialRampToValueAtTime(vol, t0 + 0.01); gn.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  o.start(t0); o2.start(t0); o.stop(t0 + dur + 0.05); o2.stop(t0 + dur + 0.05);
+}
+function chime() { const a = audio(), t = a.currentTime; [784, 988, 1175, 1568].forEach((f, i) => bell(f, t + i * 0.08, 1.2, 0.1)); }
+const N = { C4: 261.6, D4: 293.7, E4: 329.6, F4: 349.2, G4: 392, A4: 440, B4: 493.9, C5: 523.3, D5: 587.3, E5: 659.3, F5: 698.5, G3: 196, C3: 130.8, F3: 174.6 };
+const SONG = [['G4', 1.5], ['A4', .5], ['G4', 1], ['E4', 3], ['G4', 1.5], ['A4', .5], ['G4', 1], ['E4', 3], ['D5', 2], ['D5', 1], ['B4', 3], ['C5', 2], ['C5', 1], ['G4', 3],
+  ['A4', 2], ['A4', 1], ['C5', 1.5], ['B4', .5], ['A4', 1], ['G4', 1.5], ['A4', .5], ['G4', 1], ['E4', 3], ['A4', 2], ['A4', 1], ['C5', 1.5], ['B4', .5], ['A4', 1],
+  ['G4', 1.5], ['A4', .5], ['G4', 1], ['E4', 3], ['D5', 2], ['D5', 1], ['F5', 1.5], ['D5', .5], ['B4', 1], ['C5', 3], ['E5', 3], ['C5', 1], ['G4', 1], ['E4', 1], ['G4', 1.5], ['F4', .5], ['D4', 1], ['C4', 6]];
+const BASS = ['C3', 'C3', 'C3', 'C3', 'G3', 'C3', 'F3', 'C3', 'F3', 'C3', 'G3', 'C3', 'G3', 'C3', 'C3', 'G3', 'C3'];
+function playSong() {
+  const a = audio(), beat = 0.62; let t = a.currentTime + 0.1, tot = 0;
+  for (const [n, d] of SONG) { bell(N[n] * 2, t + tot * beat, d * beat + 1.2, 0.07); tot += d; }
+  for (let i = 0; i < Math.ceil(tot / 3); i++) bell(N[BASS[i % BASS.length]] * 2, t + i * 3 * beat, 2.2, 0.035, 'triangle');
+  musicTimer = setTimeout(() => { if (musicOn) playSong(); }, (tot * beat + 4) * 1000);
+}
+function toggleMusic() {
+  musicOn = !musicOn;
+  if (musicOn) playSong(); else { clearTimeout(musicTimer); if (actx) { actx.close(); actx = null; } }
+}
+
+// =====================================================================
+//  Start
+// =====================================================================
+$('sName').textContent = CFG.name || 'Loulou';
+$('sIntro').textContent = CFG.intro || '';
+const go = $('go'), pwForm = $('pwForm'), pwIn = $('pw');
+let needsPw = false;
+async function tryPw(pw) {
+  try { const r = await fetch('tuerchen/check.bin', { cache: 'no-cache' }); if (!r.ok) return 'none'; await LOU.decrypt(await r.arrayBuffer(), pw); return 'ok'; }
+  catch (e) { return 'bad'; }
+}
+(async () => {
+  const saved = (() => { try { return localStorage.getItem('loulou_pw'); } catch (e) { return null; } })();
+  const res = await tryPw(saved || '');
+  if (res === 'none') { needsPw = false; }
+  else if (res === 'ok') { PASSWORD = saved || ''; needsPw = false; }
+  else { needsPw = true; pwForm.classList.remove('hidden'); setTimeout(() => pwIn.focus(), 50); }
+  go.disabled = false; go.textContent = 'Los geht\'s ✨';
+})();
+pwForm.addEventListener('submit', e => { e.preventDefault(); go.click(); });
+go.addEventListener('click', async () => {
+  if (needsPw) {
+    go.disabled = true; go.textContent = '…';
+    const res = await tryPw(pwIn.value);
+    go.disabled = false; go.textContent = 'Los geht\'s ✨';
+    if (res !== 'ok') { $('pwErr').classList.remove('hidden'); pwIn.select(); return; }
+    PASSWORD = pwIn.value; try { localStorage.setItem('loulou_pw', PASSWORD); } catch (e) {}
+    needsPw = false;
+  }
+  pwIn.blur();
+  $('start').classList.add('hidden'); $('hud').classList.remove('hidden');
+  started = true; updateHUD();
+  try { toggleMusic(); } catch (e) {}
+  const hint = (CFG.hinweise || {})[unlocked];
+  setTimeout(() => {
+    if (unlocked === 0) say('Willkommen auf dem Weihnachtsmarkt, Prinzessin! Das erste Türchen öffnet sich am 1. Dezember. ✨');
+    else if (!found.has(unlocked)) say(`Willkommen zurück, Prinzessin ${CFG.name || 'Loulou'}! Türchen ${unlocked} ist heute irgendwo auf dem Markt versteckt.` + (hint ? '\n' + hint : ''));
+    else say(`Hallo Prinzessin! Das heutige Türchen hast du schon gefunden. Bis morgen! ♥`);
+  }, 400);
+});
+
+// Für Tests von aussen
+window.__game = { player, scenes, get current() { return current; }, set current(s) { current = s; }, SPOTS, found, interact, openCalendar, unlocked };
+})();

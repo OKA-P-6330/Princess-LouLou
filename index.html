@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prinzessin Loulous Weihnachtsmarkt</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>👑</text></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="wrap">
+  <canvas id="game" width="480" height="270"></canvas>
+
+  <div id="hud" class="hidden">
+    <div id="hudLeft">✦ <span id="hudDate"></span></div>
+    <div id="hudRight"><span id="hudFound"></span></div>
+    <div id="hudKeys">Pfeiltasten: laufen &nbsp;·&nbsp; E / Leertaste: anschauen &nbsp;·&nbsp; K: Kalender &nbsp;·&nbsp; M: Musik</div>
+  </div>
+
+  <div id="dialog" class="hidden"><div id="dialogText"></div><div class="next">E ▸</div></div>
+
+  <div id="modal" class="hidden">
+    <div class="card">
+      <div class="cardHead"><span id="mNum"></span></div>
+      <h2 id="mTitle"></h2>
+      <div id="mBody"></div>
+      <button id="mClose" class="btn">Schliessen</button>
+    </div>
+  </div>
+
+  <div id="cal" class="hidden">
+    <div class="card">
+      <h2>Mein Adventskalender</h2>
+      <div id="calGrid"></div>
+      <p class="small">Gefundene Türchen kannst du hier nochmals öffnen.</p>
+      <button id="calClose" class="btn">Zurück zum Markt</button>
+    </div>
+  </div>
+
+  <div id="start">
+    <div class="startInner">
+      <div class="crown">👑</div>
+      <h1>Prinzessin <span id="sName">Loulou</span>s<br>Weihnachtsmarkt</h1>
+      <p id="sIntro"></p>
+      <form id="pwForm" class="hidden" autocomplete="off">
+        <input id="pw" type="password" placeholder="Zauberwort" autocomplete="current-password">
+        <div id="pwErr" class="err hidden">Hmm, das ist nicht das richtige Zauberwort.</div>
+      </form>
+      <button id="go" class="btn big" disabled>…</button>
+    </div>
+  </div>
+</div>
+
+<script src="config.js"></script>
+<script src="crypto.js"></script>
+<script src="game.js"></script>
+</body>
+</html>
