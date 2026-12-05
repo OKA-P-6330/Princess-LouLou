@@ -23,7 +23,7 @@
       <div class="stepLabel">Adventsreise <b id="stepCount">0 / 24</b></div>
       <div id="stepper"></div>
     </div>
-    <div id="hudRight"><div id="hudDate"></div><div class="calBtn">📅 Kalender</div></div>
+    <div id="hudRight"><div id="hudDate"></div><div id="hudStars" class="hidden"></div><div class="calBtn">📅 Kalender</div></div>
     <div id="hudKeys">
       <span><kbd>←</kbd><kbd>↑</kbd><kbd>↓</kbd><kbd>→</kbd> laufen</span>
       <span><kbd>E</kbd> anschauen</span>
@@ -44,6 +44,18 @@
   </div>
 
   <div id="dialog" class="hidden"><div id="dialogName" class="hidden"></div><div id="dialogText"></div><div class="next">E ▸</div></div>
+
+  <div id="nameBox" class="hidden">
+    <div class="card tutCard">
+      <div class="tutIcon"><canvas id="nameDog" width="22" height="15"></canvas></div>
+      <h2>Wie soll er heissen?</h2>
+      <p id="nameText">Der kleine Kerl hat noch keinen Namen. Gib ihm einen, dann gehört er ganz dir. 🐾</p>
+      <form id="nameForm" autocomplete="off">
+        <input id="dogIn" type="text" maxlength="14" placeholder="Name" autocomplete="off">
+        <div><button class="btn" type="submit">Das ist sein Name ♥</button></div>
+      </form>
+    </div>
+  </div>
 
   <div id="modal" class="hidden">
     <div class="card" id="mCard">

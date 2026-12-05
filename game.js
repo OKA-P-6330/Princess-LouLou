@@ -768,6 +768,384 @@ floorSpot('market', 17, 166, 226, 150, 243, 32, 10);
 floorSpot('market', 20, 188, 114, 182, 176, 12, 8);
 
 // =====================================================================
+//  Hund (Haustier ab dem 6. Dezember) & Sternbild der Krone
+// =====================================================================
+const DOG_FROM = 6;
+const DOG_KEY = TEST ? 'loulou_dog_test' : 'loulou_dog_' + YEAR;
+const STAR_KEY = TEST ? 'loulou_stars_test' : 'loulou_stars_' + YEAR;
+if (TEST && params.has('dogreset')) { try { localStorage.removeItem(DOG_KEY); localStorage.removeItem(STAR_KEY); } catch (e) {} }
+const dogAvail = unlocked >= DOG_FROM;
+const dogSave = { met: false, name: '', last: '', idx: -1 };
+try { Object.assign(dogSave, JSON.parse(localStorage.getItem(DOG_KEY) || '{}')); } catch (e) {}
+function saveDog() { try { localStorage.setItem(DOG_KEY, JSON.stringify(dogSave)); } catch (e) {} }
+const STAR_DAYS = [6, 9, 12, 15, 18, 21, 24];
+const starsGot = new Set();
+try { for (const d of JSON.parse(localStorage.getItem(STAR_KEY) || '[]')) starsGot.add(d); } catch (e) {}
+function saveStars() { try { localStorage.setItem(STAR_KEY, JSON.stringify([...starsGot])); } catch (e) {} }
+const pendingStars = () => STAR_DAYS.filter(d => d <= unlocked && !starsGot.has(d));
+function updateStarHud() { const e = $('hudStars'); if (!e) return; e.classList.toggle('hidden', !dogAvail); e.textContent = `⭐ ${starsGot.size} / 7`; }
+
+const DOG_LINES = (CFG.hund && CFG.hund.sprueche) || [
+  'Prinzessin {name}, du bist so toll!',
+  'Heute siehst du richtig süss aus.',
+  'Ich habe den schönsten Menschen auf dem ganzen Markt gefunden.',
+  'Dein Lächeln wärmt mehr als Glühwein.',
+  'Du bist klug, kreativ und liebenswert. Wuff!',
+  'Ich bleibe bei dir, egal wohin du gehst.',
+  'Prinzessin {name}, mit dir ist dieser Markt der schönste Ort der Welt.',
+  'Wuff! Mit dir zusammen ist sogar der Schnee warm.'
+];
+const DOG_LINE_24 = (CFG.hund && CFG.hund.tag24) || 'Wuff! Schau mal unter dem Baum … da steht etwas für dich.';
+const dogName = () => dogSave.name || 'Flocke';
+const herName = () => CFG.name || 'Loulou';
+
+// ---------------------------------------------------------------- Sprites
+const PAL_D = { K: '#2a1426', c: '#f6e2b8', C: '#fff6e0', s: '#deb98c', e: '#d6aa6c', E: '#2a1426', n: '#2a1426', r: '#d8344c', R: '#a01e32', y: '#ffd34d' };
+const DOG_SPR = {
+ "STAND": [
+  "..............KKKK....",
+  ".............KccCcK...",
+  "............KcCCCccK..",
+  "...........KeKcCcEcK..",
+  "..K.....KKKeKcccccccKK",
+  ".KcK...KccKeKcccccccnK",
+  ".KcK..KccccKKcccKKKKK.",
+  "..KcKKcccccccKrrrrK...",
+  "..KccccccCcccKrRrrK...",
+  "...KcccccccccccKrrK...",
+  "...KKcccsccscccKKyK...",
+  "....KcK.KcKKcK.KcK....",
+  "....KcK.KcKKcK.KcK....",
+  "....KcK.KcKKcK.KcK....",
+  "....KKK.KKKKKK.KKK...."
+ ],
+ "WALK_A": [
+  "..............KKKK....",
+  ".............KccCcK...",
+  "............KcCCCccK..",
+  "...........KeKcCcEcK..",
+  "..K.....KKKeKcccccccKK",
+  ".KcK...KccKeKcccccccnK",
+  ".KcK..KccccKKcccKKKKK.",
+  "..KcKKcccccccKrrrrK...",
+  "..KccccccCcccKrRrrK...",
+  "...KcccccccccccKrrK...",
+  "...KKcccsccscccKKyK...",
+  "........KcKKcK........",
+  "....KcK.KcKKcK.KcK....",
+  "....KcK.KcKKcK.KcK....",
+  "....KKK.KKKKKK.KKK...."
+ ],
+ "WALK_B": [
+  "..............KKKK....",
+  ".............KccCcK...",
+  "............KcCCCccK..",
+  "...........KeKcCcEcK..",
+  "..K.....KKKeKcccccccKK",
+  ".KcK...KccKeKcccccccnK",
+  ".KcK..KccccKKcccKKKKK.",
+  "..KcKKcccccccKrrrrK...",
+  "..KccccccCcccKrRrrK...",
+  "...KcccccccccccKrrK...",
+  "...KKcccsccscccKKyK...",
+  "....KcK........KcK....",
+  "....KcK.KcKKcK.KcK....",
+  "....KcK.KcKKcK.KcK....",
+  "....KKK.KKKKKK.KKK...."
+ ],
+ "SIT_A": [
+  "........KKKK....",
+  ".......KccCcK...",
+  "......KcCCCccK..",
+  ".....KeKcCcEcK..",
+  "..KKKeKcccccccKK",
+  ".KcKKeKcccccccnK",
+  ".KcK.KKcccKKKKK.",
+  "..KcKKcccKrrrrK.",
+  "..KccccccKrRrrK.",
+  "..KcccccccKrrK..",
+  "..KcccccccccyK..",
+  ".KccCcccccccKcK.",
+  "KcccccccccccKcK.",
+  "KccccccccccKKcK.",
+  "KcccccsccccKcKcK",
+  ".KcccccccccKcKcK",
+  "..KKKKKKKKKKKKKK"
+ ],
+ "SIT_B": [
+  "........KKKK....",
+  ".......KccCcK...",
+  "......KcCCCccK..",
+  ".....KeKcCcEcK..",
+  ".KKKKeKcccccccKK",
+  "KcccKeKcccccccnK",
+  ".KcK.KKcccKKKKK.",
+  "..KcKKcccKrrrrK.",
+  "..KccccccKrRrrK.",
+  "..KcccccccKrrK..",
+  "..KcccccccccyK..",
+  ".KccCcccccccKcK.",
+  "KcccccccccccKcK.",
+  "KccccccccccKKcK.",
+  "KcccccsccccKcKcK",
+  ".KcccccccccKcKcK",
+  "..KKKKKKKKKKKKKK"
+ ],
+ "SLEEP": [
+  "..................",
+  "...........KKK....",
+  "..KKKKKKK.KccKK...",
+  ".KcccccccKKeKcnK..",
+  "KccCcccccccKcccK..",
+  "KcccccccccKKKKK...",
+  ".KcsccccscccK.....",
+  "..KKKKKKKKKK......"
+ ]
+};
+const HEART_S = ['.x.x.', 'xxxxx', 'xwxxx', '.xxx.', '..x..'];
+const DSTAR = ['..y..', '.yYy.', 'yYWYy', '.yYy.', '.y.y.'];
+
+let dog = dogAvail ? { x: dogSave.met ? 224 : 404, y: dogSave.met ? 232 : 256, dir: dogSave.met ? 'right' : 'left', mode: dogSave.met ? 'follow' : 'sleigh',
+  anim: 0, still: 0, moving: false, sleeping: false, bark: 0, barkT: 4 } : null;
+let hearts = [], playerIdle = 0;
+const dogOn = () => !!dog && (dog.mode !== 'sleigh' || current === market);
+function spawnHearts(x, y) { for (let i = 0; i < 5; i++) hearts.push({ x: x + (Math.random() - 0.5) * 14 - 2, y: y - Math.random() * 6, vx: (Math.random() - 0.5) * 8, life: -i * 0.12 }); }
+
+function updateDog(dt) {
+  if (!dog) return;
+  const d = dog;
+  for (const h of hearts) { h.life += dt; if (h.life > 0) { h.y -= 14 * dt; h.x += h.vx * dt; } }
+  hearts = hearts.filter(h => h.life < 1.1);
+  if (d.mode === 'sleigh' || fadeTo) return;
+  if (!uiOpen) { if (player.moving) playerIdle = 0; else playerIdle += dt; }
+  const pend = pendingStars().length > 0;
+  const sleepWalk = !pend && current === market && playerIdle > 18;
+  let tx, ty;
+  if (sleepWalk) { tx = TREE.cx + 40; ty = TREE.base + 12; }
+  else {
+    const side = player.dir === 'left' || player.dir === 'right';
+    const fx = side ? (player.dir === 'left' ? 18 : -18) : (d.x >= player.x ? 17 : -17);
+    tx = player.x + fx; ty = player.y + (side ? 2 : 3);
+  }
+  const dx = tx - d.x, dy = ty - d.y, dist = Math.hypot(dx, dy), stop = sleepWalk ? 2 : 5;
+  d.moving = false;
+  if (dist > stop && !uiOpen) {
+    const sp = sleepWalk ? 40 : (dist > 60 ? 105 : 66), st = Math.min(dist, sp * dt);
+    d.x += dx / dist * st; d.y += dy / dist * st; d.moving = true; d.anim += dt;
+    if (Math.abs(dx) > 1.5) d.dir = dx < 0 ? 'left' : 'right';
+  }
+  const b = current.bounds; d.x = clamp(d.x, b.x0, b.x1); d.y = clamp(d.y, b.y0 + 4, b.y1);
+  if (d.moving) d.still = 0; else d.still += dt;
+  if (!d.moving && Math.abs(player.x - d.x) > 3) d.dir = player.x < d.x ? 'left' : 'right';
+  d.sleeping = !d.moving && playerIdle > 22 && !pend;
+  if (!d.sleeping && !uiOpen) { d.barkT -= dt; if (d.barkT <= 0) { d.bark = 1.4; d.barkTxt = Math.random() < 0.5 ? 'WUFF!' : 'WUFF WUFF!'; d.barkT = pend ? 9 : 16 + Math.random() * 20; } }
+  if (d.bark > 0) d.bark -= dt;
+}
+function dogWarp() {
+  if (!dog || dog.mode === 'sleigh') return;
+  const b = current.bounds;
+  dog.x = clamp(player.x - 16, b.x0, b.x1); dog.y = clamp(player.y + 2, b.y0 + 4, b.y1);
+  dog.still = 0; dog.sleeping = false; dog.moving = false; playerIdle = 0;
+}
+function drawDog(g, t) {
+  const d = dog, flip = d.dir === 'left', x = Math.round(d.x), y = Math.round(d.y);
+  const sit = d.mode === 'sleigh' || (!d.moving && !d.sleeping && d.still > 0.6);
+  if (d.sleeping) {
+    ell(g, x, y, 10, 1, 'rgba(10,5,20,.45)');
+    pmap(g, DOG_SPR.SLEEP, PAL_D, x - 9, y - 8 + (Math.sin(t * 1.6) > 0 ? 0 : 1), flip);
+    if (Math.sin(t * 0.8) > 0.3) { const zz = (t * 0.8) % 1; txt(g, 'Z', x + (flip ? -10 : 6) + zz * 6, y - 14 - zz * 10, `rgba(255,240,220,${1 - zz})`); }
+  } else if (sit) {
+    ell(g, x, y, 8, 1, 'rgba(10,5,20,.45)');
+    pmap(g, Math.floor(t * 5) % 2 ? DOG_SPR.SIT_B : DOG_SPR.SIT_A, PAL_D, x - 8, y - 17, flip);
+  } else {
+    ell(g, x, y, 9, 1, 'rgba(10,5,20,.45)');
+    const step = d.moving ? Math.floor(d.anim * 8) % 4 : -1;
+    const rows = step === 1 ? DOG_SPR.WALK_A : step === 3 ? DOG_SPR.WALK_B : DOG_SPR.STAND;
+    pmap(g, rows, PAL_D, x - 11, y - 15 - (step === 1 || step === 3 ? 1 : 0), flip);
+  }
+  if (d.mode === 'sleigh') glow(g, x, y - 8, 16, GOLD, 0.12 + 0.06 * Math.sin(t * 3));
+}
+function drawDogFx(g, t) {
+  if (!dogOn()) return;
+  for (const h of hearts) { if (h.life < 0) continue; g.globalAlpha = clamp(1.1 - h.life, 0, 1); pmap(g, HEART_S, { x: '#ff5a8a', w: '#ffd0e0' }, Math.round(h.x), Math.round(h.y)); }
+  g.globalAlpha = 1;
+  if (dog.mode === 'sleigh') return;
+  if (pendingStars().length && !starFly && !dog.sleeping) {
+    const sx = Math.round(dog.x) - 2, sy = Math.round(dog.y - 31 + Math.sin(t * 3) * 1.5);
+    glow(g, dog.x, sy + 2, 10, GOLD, 0.5 + 0.2 * Math.sin(t * 6));
+    pmap(g, DSTAR, { y: '#d4971e', Y: '#ffd34d', W: '#fffbe0' }, sx, sy);
+  }
+  if (dog.bark > 0 && !dog.sleeping) {
+    const bt = dog.barkTxt || 'WUFF!', w = txtW(bt) + 4, bx = Math.round(dog.x + (dog.dir === 'left' ? -w - 6 : 8)), by = Math.round(dog.y - 27);
+    R(g, bx - 1, by - 1, w + 2, 9, '#2a1426'); R(g, bx, by, w, 7, '#fff4e0'); txt(g, bt, bx + 2, by + 1, '#b8283a');
+    P(g, dog.dir === 'left' ? bx + w - 2 : bx + 2, by + 8, '#2a1426');
+  }
+}
+
+// ---------------------------------------------------------------- Interaktion
+function sayChain(items, then) {
+  if (!items.length) { then && then(); return; }
+  sayThen(items[0][0], () => sayChain(items.slice(1), then), items[0][1] || '');
+}
+function greetDog(base) {
+  base();
+  if (!dogAvail) return;
+  if (!dogSave.met) dialogCb = () => say('Hörst du das? Beim Schlitten vom Samichlaus raschelt etwas … Schau doch mal nach! 🐾');
+  else if (pendingStars().length) dialogCb = () => say('Wuff! Ich habe einen Stern für dich gefunden! Komm zu mir und drück E. ⭐', dogName());
+}
+function dogCandidate() {
+  if (!dogOn()) return null;
+  const d = dog, dist = Math.hypot(player.x - d.x, player.y - d.y);
+  if (d.mode === 'sleigh') return (current === market && dist < 34) ? { kind: 'dogIntro' } : null;
+  if (dist > 28) return null;
+  return (d.sleeping || d.still > 0.5 || pendingStars().length > 0) ? { kind: 'dog' } : null;
+}
+function dogIntro() {
+  player.dir = player.x < dog.x ? 'right' : 'left'; dog.dir = player.x < dog.x ? 'left' : 'right';
+  sayChain([
+    ['*Wuff!* Neben dem Schlitten sitzt ein grosser, flauschiger Hund. Um den Hals trägt er ein rotes Halstuch mit einem Glöckchen. 🔔'],
+    ['Der Samichlaus hat wohl jemanden vergessen … Ob er zu dir möchte? 🎅'],
+    ['Der Hund legt den Kopf schief, wedelt mit dem ganzen Hinterteil und stupst dich mit der Nase an. 🐾']
+  ], openNameBox);
+}
+function openNameBox() {
+  const box = $('nameBox'); if (!box) { finishNaming(''); return; }
+  const c = $('nameDog'); if (c) { const g = c.getContext('2d'); g.clearRect(0, 0, 22, 15); pmap(g, DOG_SPR.STAND, PAL_D, 0, 0); }
+  $('dogIn').value = ''; box.classList.remove('hidden'); uiOpen = 'name';
+  setTimeout(() => $('dogIn').focus(), 60);
+}
+function finishNaming(raw) {
+  const nm = String(raw || '').replace(/\s+/g, ' ').trim().slice(0, 14) || 'Flocke';
+  dogSave.met = true; dogSave.name = nm; saveDog();
+  const box = $('nameBox'); if (box) box.classList.add('hidden');
+  try { $('dogIn').blur(); } catch (e) {}
+  uiOpen = null; for (const k in keys) keys[k] = false;
+  dog.mode = 'follow'; dog.still = 0; playerIdle = 0; spawnHearts(dog.x, dog.y - 18); try { chime(); } catch (e) {}
+  sayChain([[`Wuff! ${nm}! Der Name gefällt mir! Ab jetzt bleibe ich bei dir, Prinzessin ${herName()}. ♥`, nm]],
+    () => { if (pendingStars().length) say('Und schau … ich habe schon etwas für dich gefunden! Setz dich kurz zu mir und drück E. ⭐', nm); });
+}
+if ($('nameForm')) $('nameForm').addEventListener('submit', e => { e.preventDefault(); finishNaming($('dogIn').value); });
+
+function petDog() {
+  const d = dog, nm = dogName();
+  d.dir = player.x < d.x ? 'left' : 'right'; d.sleeping = false; d.still = 0.7; playerIdle = 0;
+  spawnHearts(d.x, d.y - 18);
+  const pend = pendingStars(); if (pend.length) { deliverStar(pend[0]); return; }
+  const key = TEST ? 'test' : `${today.y}-${today.m}-${today.d}`, firstToday = dogSave.last !== key;
+  let line;
+  if (unlocked >= 24 && (firstToday || Math.random() < 0.3)) line = DOG_LINE_24;
+  else {
+    let i; do { i = Math.floor(Math.random() * DOG_LINES.length); } while (DOG_LINES.length > 1 && i === dogSave.idx);
+    dogSave.idx = i; line = DOG_LINES[i].replace(/\{name\}/g, herName());
+    if (Math.random() < 0.6) line = (Math.random() < 0.5 ? 'Wuff, wuff! ' : 'Wuff! ') + line;
+  }
+  if (firstToday) dogSave.last = key;
+  saveDog(); say(line, nm);
+}
+
+// ---------------------------------------------------------------- Sternbild
+const CROWN = { cx: 120, cy: 46, pts: [[-24, 10], [-24, -6], [-12, 3], [0, -12], [12, 3], [24, -6], [24, 10]] };
+const crownPt = (i, cx = CROWN.cx, cy = CROWN.cy, k = 1) => [cx + CROWN.pts[i][0] * k, cy + CROWN.pts[i][1] * k];
+function pline(g, x0, y0, x1, y1, c, sz = 1) { const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)); for (let i = 0; i <= n; i++) { const u = n ? i / n : 0; R(g, lerp(x0, x1, u), lerp(y0, y1, u), sz, sz, c); } }
+function drawConstellation(g, t) {
+  if (!dogSave.met && !starsGot.size) return;
+  const got = STAR_DAYS.map(d => starsGot.has(d)), all = got.every(Boolean);
+  g.globalAlpha = 0.55;
+  for (let i = 0; i < 6; i++) if (got[i] && got[i + 1]) { const a = crownPt(i), b = crownPt(i + 1); pline(g, a[0], a[1], b[0], b[1], '#ffd98a'); }
+  if (all) { const a = crownPt(6), b = crownPt(0); pline(g, a[0], a[1], b[0], b[1], '#ffd98a'); }
+  g.globalAlpha = 1;
+  if (all) { glow(g, CROWN.cx, CROWN.cy, 34, GOLD, 0.22 + 0.1 * Math.sin(t * 2)); }
+  for (let i = 0; i < 7; i++) {
+    const [x, y] = crownPt(i);
+    if (got[i]) {
+      const tw = 0.5 + 0.5 * Math.sin(t * 3 + i * 1.7);
+      glow(g, x, y, 9, GOLD, 0.35 + tw * 0.25);
+      R(g, x - 1, y, 3, 1, '#ffd34d'); R(g, x, y - 1, 1, 3, '#ffd34d'); P(g, x, y, '#fffbe0');
+      if (tw > 0.8) { P(g, x - 2, y, '#fff2b0'); P(g, x + 2, y, '#fff2b0'); P(g, x, y - 2, '#fff2b0'); P(g, x, y + 2, '#fff2b0'); }
+    } else { g.globalAlpha = 0.5 + 0.2 * Math.sin(t * 2 + i); P(g, x, y, '#6a64a8'); g.globalAlpha = 1; }
+  }
+}
+
+let starFly = null;
+const SF_DUR = 1.7;
+function starPos(f, u) {
+  const e = u * u * (3 - 2 * u);
+  if (current === market) return [lerp(f.sx, f.tx, e) + Math.sin(u * Math.PI * 3) * 6 * (1 - u), lerp(f.sy, f.ty, e) - Math.sin(u * Math.PI) * 26];
+  return [f.sx + Math.sin(u * 9) * 5, lerp(f.sy, -10, e)];
+}
+function startStarFly(day, then) {
+  const tg = crownPt(STAR_DAYS.indexOf(day));
+  starFly = { day, t: 0, sx: dog.x, sy: dog.y - 24, tx: tg[0], ty: tg[1], then };
+}
+function updateStarFly(dt) {
+  if (!starFly) return;
+  const f = starFly; f.t += dt;
+  if (f.t < SF_DUR) return;
+  starsGot.add(f.day); saveStars(); updateHUD();
+  if (current === market) spawnBurst(f.tx, f.ty);
+  try { chime(); } catch (e) {}
+  starFly = null; f.then && f.then();
+}
+function drawStarFly(g, t) {
+  if (!starFly) return;
+  const f = starFly, u = clamp(f.t / SF_DUR, 0, 1);
+  for (let k = 6; k >= 1; k--) { const [x, y] = starPos(f, Math.max(0, u - k * 0.03)); g.globalAlpha = 0.6 - k * 0.09; P(g, x, y, k % 2 ? '#fff2b0' : '#ffd34d'); }
+  g.globalAlpha = 1;
+  const [x, y] = starPos(f, u);
+  glow(g, x, y, 14, GOLD, 0.6 + 0.2 * Math.sin(t * 12));
+  pmap(g, DSTAR, { y: '#d4971e', Y: '#ffd34d', W: '#fffbe0' }, Math.round(x) - 2, Math.round(y) - 2);
+}
+function deliverStar(day) {
+  const nm = dogName(), first = starsGot.size === 0;
+  const line = day === 24 ? 'Wuff! Der letzte Stern! Der gehört ganz nach oben … ⭐'
+    : first ? 'Wuff! Schau mal, was ich gefunden habe: einen Stern, direkt vom Himmel gefallen! ⭐' : 'Wuff! Noch ein Stern für dich! ⭐';
+  sayThen(line, () => startStarFly(day, () => {
+    const n = starsGot.size, here = current === market;
+    if (n >= 7) { say(DOG_LINE_24, nm); return; }
+    if (first) say((here ? 'Schau, er leuchtet jetzt oben links über dem Markt.' : 'Er ist hoch zum Himmel über dem Markt geflogen. Schau draussen nach oben!')
+      + ' Bis Weihnachten fällt alle drei Tage einer vom Himmel. ✨', nm);
+    else say(`Das ist Stern ${n} von 7! ✨`, nm);
+  }), nm);
+}
+
+// ---------------------------------------------------------------- Kronen-Szene (vor der grossen Enthüllung)
+let crown = null;
+function startCrown() { crown = { t: 0, done: false }; burst.length = 0; uiOpen = 'crown'; $('hud').style.opacity = '0'; }
+function updateCrown(dt) {
+  if (!crown) return;
+  crown.t += dt;
+  if (crown.t > 2.45 && !crown.done) {
+    crown.done = true; for (const d of STAR_DAYS) starsGot.add(d); saveStars(); updateStarHud();
+    spawnBurst(240, 112); spawnBurst(240, 112); try { chime(); } catch (e) {}
+  }
+  if (crown.t > 7) endCrown();
+}
+function endCrown() { if (!crown) return; crown = null; uiOpen = null; startReveal(); }
+function drawCrown(g, t) {
+  if (!crown) return;
+  const ct = crown.t, cx = 240, cy = 112, k = 3.4;
+  g.globalAlpha = clamp(ct * 2, 0, 0.82); R(g, 0, 0, W, H, '#07040f'); g.globalAlpha = 1;
+  const shown = clamp(Math.floor((ct - 0.5) / 0.28) + 1, 0, 7);
+  g.globalAlpha = 0.85;
+  for (let i = 0; i < 6; i++) if (i + 1 < shown) { const a = crownPt(i, cx, cy, k), b = crownPt(i + 1, cx, cy, k); pline(g, a[0], a[1], b[0], b[1], '#ffd98a', 2); }
+  if (ct > 2.3) { g.globalAlpha = clamp((ct - 2.3) * 2, 0, 0.85); const a = crownPt(6, cx, cy, k), b = crownPt(0, cx, cy, k); pline(g, a[0], a[1], b[0], b[1], '#ffd98a', 2); }
+  g.globalAlpha = 1;
+  if (ct > 2.45) glow(g, cx, cy, 90, GOLD, clamp((ct - 2.45) * 0.8, 0, 0.5) * (0.85 + 0.15 * Math.sin(t * 4)));
+  for (let i = 0; i < shown; i++) {
+    const [x, y] = crownPt(i, cx, cy, k), tw = 0.5 + 0.5 * Math.sin(t * 4 + i), pop = clamp((ct - 0.5 - i * 0.28) * 5, 0, 1);
+    glow(g, x, y, 18, GOLD, (0.4 + tw * 0.3) * pop);
+    R(g, x - 3, y - 1, 7, 3, '#ffd34d'); R(g, x - 1, y - 3, 3, 7, '#ffd34d'); R(g, x - 1, y - 1, 3, 3, '#fffbe0');
+  }
+  if (ct > 2.8) {
+    g.globalAlpha = clamp((ct - 2.8) * 1.5, 0, 1);
+    txtC(g, 'DIE KRONE LEUCHTET!', 240, 22, '#ffd98a', 2, '#5a1a3a');
+    txtC(g, 'FÜR PRINZESSIN ' + herName(), 240, 40, '#ffb0dc', 1, '#3a0a20');
+    if (ct > 3.4) txtC(g, 'E: WEITER', 240, 252, '#fff4e0');
+    g.globalAlpha = 1;
+  }
+}
+
+// =====================================================================
 //  Partikel
 // =====================================================================
 const snow = [];
@@ -795,7 +1173,8 @@ addEventListener('keydown', e => {
   if (document.activeElement && document.activeElement.tagName === 'INPUT') return;
   const k = e.key;
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(k)) e.preventDefault();
-  if (uiOpen === 'angel') return;
+  if (uiOpen === 'angel' || uiOpen === 'name') return;
+  if (uiOpen === 'crown') { if (['e', 'E', ' ', 'Enter', 'Escape'].includes(k) && !e.repeat && crown && crown.t > 3.4) endCrown(); return; }
   if (uiOpen === 'reveal') { if (['e', 'E', ' ', 'Enter', 'Escape'].includes(k) && !e.repeat && reveal && reveal.t > 2) endReveal(); return; }
   if (uiOpen === 'tut') { if (['e', 'E', ' ', 'Enter', 'ArrowRight'].includes(k) && !e.repeat) { e.preventDefault(); tutNext(); } return; }
   if (uiOpen === 'modal' && (k === 'ArrowDown' || k === 'ArrowUp')) { $('mCard').scrollBy({ top: (k === 'ArrowDown' ? 1 : -1) * $('mCard').clientHeight * 0.4, behavior: 'smooth' }); return; }
@@ -830,6 +1209,7 @@ function nearest() {
     const cx = it.zone.x + it.zone.w / 2, cy = it.zone.y + it.zone.h / 2, d = (cx - player.x) ** 2 + (cy - player.y) ** 2;
     if (d < bd) { bd = d; best = it; }
   }
+  if (!best) best = dogCandidate();
   return best;
 }
 function interact() {
@@ -837,6 +1217,8 @@ function interact() {
   const it = nearest();
   if (!it) return;
   if (it.kind === 'door') enterShop(it.stall);
+  else if (it.kind === 'dog') petDog();
+  else if (it.kind === 'dogIntro') dogIntro();
   else if (it.kind === 'cat') {
     const days = spotsIn(current).filter(s => s.day <= unlocked && !found.has(s.day)).map(s => s.day);
     if (days.length) say(days.includes(unlocked) ? '*schnurr* … Psst! Hier drin ist heute etwas für dich versteckt.' : '*schnurr* … Hier liegt noch ein Türchen herum, das du verpasst hast!');
@@ -849,7 +1231,7 @@ function interact() {
     } else {
       const first = !found.has(s.day);
       found.add(s.day); saveFound(); updateHUD();
-      if (first && s.day === 24) { startReveal(); }
+      if (first && s.day === 24) { startCrown(); }
       else if (first) { spawnBurst(s.px, s.py + 4); chime(); setTimeout(() => openDoor(s.day), 700); }
       else openDoor(s.day);
     }
@@ -866,7 +1248,7 @@ function leaveShop() {
 function update(dt) {
   if (fadeTo) {
     fade += dt * 4;
-    if (fade >= 1) { current = fadeTo.scene; player.x = fadeTo.x; player.y = fadeTo.y; player.dir = fadeTo.dir; fadeTo = null; fade = 1; if (current !== market) { const n = spotsIn(current).length; } }
+    if (fade >= 1) { current = fadeTo.scene; player.x = fadeTo.x; player.y = fadeTo.y; player.dir = fadeTo.dir; fadeTo = null; fade = 1; dogWarp(); }
     player.moving = false;
   } else if (fade > 0) fade = Math.max(0, fade - dt * 3);
   if (!fadeTo && !uiOpen && started) {
@@ -890,6 +1272,9 @@ function update(dt) {
   updateParticles(dt, current);
   updateReveal(dt);
   updateAngel(dt);
+  updateDog(dt);
+  updateStarFly(dt);
+  updateCrown(dt);
 }
 
 // =====================================================================
@@ -955,12 +1340,14 @@ function render(t) {
     g.drawImage(marketBG, 0, 0);
     for (let i = 0; i < 14; i++) { const x = (i * 97 + 31) % W, y = (i * 53 + 7) % 84; const a = 0.5 + 0.5 * Math.sin(t * (1 + i % 3) + i); g.globalAlpha = a; P(g, x, y, '#fff8e0'); if (a > 0.9) { P(g, x - 1, y, '#8f8ac4'); P(g, x + 1, y, '#8f8ac4'); P(g, x, y - 1, '#8f8ac4'); P(g, x, y + 1, '#8f8ac4'); } }
     g.globalAlpha = 1;
+    drawConstellation(g, t);
   } else {
     g.drawImage(sc.bg, 0, 0);
     drawWindowsDyn(g, sc, t);
   }
   drawFlames(g, sc, t);
   const ents = sc.ents.concat([{ y: player.y, draw: drawPlayer }]);
+  if (dogOn()) ents.push({ y: dog.y, draw: drawDog });
   ents.sort((a, b) => a.y - b.y);
   for (const e of ents) e.draw(g, t);
   drawGlows(g, sc, t);
@@ -973,11 +1360,14 @@ function render(t) {
   g.globalAlpha = 1;
   for (const p of burst) { g.globalAlpha = 1 - p.life / p.max; R(g, p.x, p.y, 2, 2, p.c); }
   g.globalAlpha = 1;
+  drawDogFx(g, t);
+  drawStarFly(g, t);
   g.drawImage(vignC, 0, 0);
   drawAngel(g, t);
   drawPrompt(g, t);
   drawReveal(g, t);
-  if (reveal) { for (const p of burst) { g.globalAlpha = 1 - p.life / p.max; R(g, p.x, p.y, 2, 2, p.c); } g.globalAlpha = 1; }
+  drawCrown(g, t);
+  if (reveal || crown) { for (const p of burst) { g.globalAlpha = 1 - p.life / p.max; R(g, p.x, p.y, 2, 2, p.c); } g.globalAlpha = 1; }
   if (fade > 0) { g.globalAlpha = clamp(fade, 0, 1); R(g, 0, 0, W, H, '#05030c'); g.globalAlpha = 1; }
 }
 
@@ -1356,6 +1746,7 @@ function updateHUD() {
   const n = [...found].filter(d => d <= 24).length;
   $('hudDate').textContent = unlocked === 0 ? 'Bald geht\'s los!' : (unlocked >= 24 && !TEST && today.m !== 12 ? 'Frohe Weihnachten!' : `${unlocked}. Dezember`) + (TEST ? ' (Test)' : '');
   $('stepCount').textContent = `${n} / 24`;
+  updateStarHud();
   const sts = stepper.querySelectorAll('.st'), lns = stepper.querySelectorAll('.ln');
   sts.forEach((e, i) => { const d = i + 1; e.classList.remove('found', 'open', 'today'); if (found.has(d)) e.classList.add('found'); else if (d === unlocked) e.classList.add('today'); else if (d < unlocked) e.classList.add('open'); });
   lns.forEach((e, i) => e.classList.toggle('done', found.has(i + 1) && found.has(i + 2)));
@@ -1453,7 +1844,8 @@ go.addEventListener('click', async () => {
   started = true; updateHUD();
   try { toggleMusic(); } catch (e) {}
   const hint = (CFG.hinweise || {})[unlocked];
-  const greet = () => {
+  const greet = () => greetDog(greetBase);
+  const greetBase = () => {
     if (unlocked === 0) say('Das erste Türchen öffnet sich am 1. Dezember. Bis dahin kannst du dich schon mal umschauen! ✨');
     else if (!found.has(unlocked)) say(`Türchen ${unlocked} ist heute irgendwo auf dem Markt versteckt.` + (hint ? '\n' + hint : ''));
     else say('Das heutige Türchen hast du schon gefunden. Bis morgen, Prinzessin! ♥');
@@ -1468,5 +1860,5 @@ go.addEventListener('click', async () => {
 });
 
 // Für Tests von aussen
-window.__game = { player, scenes, get current() { return current; }, set current(s) { current = s; }, SPOTS, found, interact, openCalendar, unlocked };
+window.__game = { player, scenes, get dog() { return dog; }, starsGot, dogSave, get current() { return current; }, set current(s) { current = s; }, SPOTS, found, interact, openCalendar, unlocked };
 })();

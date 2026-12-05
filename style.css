@@ -44,7 +44,7 @@ kbd { display: inline-block; min-width: calc(var(--s)*8px); padding: 0 calc(var(
 .tutIcon { font-size: calc(var(--s)*14px); min-height: calc(var(--s)*18px); display: flex; justify-content: center; align-items: center; gap: calc(var(--s)*2px); }
 .tutIcon kbd { font-size: calc(var(--s)*9px); min-width: calc(var(--s)*13px); }
 .tutIcon canvas { width: calc(var(--s)*25px*2); height: calc(var(--s)*25px*2); image-rendering: pixelated; border-radius: calc(var(--s)*3px); background: radial-gradient(circle at 50% 40%, #ffb3d9, #b23a7a 75%); border: calc(var(--s)*1px) solid #ffd98a; }
-#tutText { font-size: calc(var(--s) * 7px); line-height: 1.45; margin: calc(var(--s)*3px) 0; }
+#tutText, #nameText { font-size: calc(var(--s) * 7px); line-height: 1.45; margin: calc(var(--s)*3px) 0; }
 #tutDots { display: flex; justify-content: center; gap: calc(var(--s)*3px); margin-top: calc(var(--s)*3px); }
 #tutDots i { width: calc(var(--s)*3px); height: calc(var(--s)*3px); border-radius: 50%; background: #5a3a4c; }
 #tutDots i.on { background: #ffd34d; }
@@ -95,7 +95,7 @@ kbd { display: inline-block; min-width: calc(var(--s)*8px); padding: 0 calc(var(
   text-shadow: 0 0 calc(var(--s)*8px) rgba(255, 160, 80, .6), 0 calc(var(--s)*1.5px) 0 #7a2a3a; }
 #start h1 span { color: #ff9ccf; }
 #start p { font-size: calc(var(--s) * 7px); line-height: 1.4; margin: 0 0 calc(var(--s)*6px); }
-#pw { font-family: inherit; font-size: calc(var(--s) * 7px); padding: calc(var(--s)*3px) calc(var(--s)*6px); width: calc(var(--s) * 110px); text-align: center;
+#pw, #dogIn { font-family: inherit; font-size: calc(var(--s) * 7px); padding: calc(var(--s)*3px) calc(var(--s)*6px); width: calc(var(--s) * 110px); text-align: center;
   background: #1d0f19; color: #ffeccc; border: calc(var(--s)*1px) solid #e8b45a; border-radius: calc(var(--s)*2px); outline: none; }
 .err { color: #ff8fa8; font-size: calc(var(--s) * 5.5px); margin-top: calc(var(--s)*3px); }
 
@@ -137,3 +137,9 @@ kbd { display: inline-block; min-width: calc(var(--s)*8px); padding: 0 calc(var(
 #mCard.scroll .more { background: linear-gradient(rgba(251,240,214,0), #fbf0d6 65%); }
 #mCard.scroll::after { content: '❦ 👑 ❦'; display: block; margin-top: calc(var(--s)*4px); color: #8a1a2a; font-size: calc(var(--s)*7px); }
 #mCard.scroll::-webkit-scrollbar-thumb { background: #8a5a2a; }
+
+/* Hund & Sterne */
+#hudStars { font-size: calc(var(--s) * 4.8px); color: #ffd98a; margin-top: calc(var(--s)*1px); }
+#nameBox { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(5, 3, 12, .55); }
+#nameDog { width: calc(var(--s) * 22px * 2.4); height: calc(var(--s) * 15px * 2.4); image-rendering: pixelated; background: none; border: none; border-radius: 0; }
+#nameBox .tutIcon { min-height: calc(var(--s)*40px); }
