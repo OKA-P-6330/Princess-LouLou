@@ -942,13 +942,13 @@ function sfxBark(n = 1, pitch = 1) {   // Wuff!
   try {
     const a = audio();
     for (let i = 0; i < n; i++) {
-      const t = a.currentTime + i * 0.21, p = pitch * (0.94 + Math.random() * 0.12);
+      const t = a.currentTime + i * 0.5, p = pitch * (0.95 + Math.random() * 0.1);
       const o = a.createOscillator(), f = a.createBiquadFilter(), g = a.createGain();
-      o.type = 'sawtooth'; o.frequency.setValueAtTime(340 * p, t); o.frequency.exponentialRampToValueAtTime(150 * p, t + 0.14);
-      f.type = 'lowpass'; f.Q.value = 3; f.frequency.setValueAtTime(1500, t); f.frequency.exponentialRampToValueAtTime(480, t + 0.14);
-      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.12, t + 0.015); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.17);
-      o.connect(f); f.connect(g); g.connect(a.destination); o.start(t); o.stop(t + 0.2);
-      noiseHit(a, t, 'bandpass', 900, 0.8, 0.05, 0.1, 1);
+      o.type = 'sawtooth'; o.frequency.setValueAtTime(250 * p, t); o.frequency.exponentialRampToValueAtTime(190 * p, t + 0.08); o.frequency.exponentialRampToValueAtTime(115 * p, t + 0.3);
+      f.type = 'lowpass'; f.Q.value = 2; f.frequency.setValueAtTime(950, t); f.frequency.exponentialRampToValueAtTime(330, t + 0.3);
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.13, t + 0.04); g.gain.setValueAtTime(0.13, t + 0.1); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.34);
+      o.connect(f); f.connect(g); g.connect(a.destination); o.start(t); o.stop(t + 0.38);
+      noiseHit(a, t, 'bandpass', 700, 0.7, 0.04, 0.2, 0.8, 0.03);
     }
   } catch (e) {}
 }
