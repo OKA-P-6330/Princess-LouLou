@@ -937,21 +937,7 @@ function sfxPitter(wood) {    // Hund: leises Trippeln
     noiseHit(a, t, wood ? 'lowpass' : 'bandpass', wood ? 700 : 2600 + Math.random() * 800, 1, wood ? 0.035 : 0.02, 0.05, 1.3);
   } catch (e) {}
 }
-function sfxBark(n = 1, pitch = 1) {   // Wuff!
-  if (!musicOn) return;
-  try {
-    const a = audio();
-    for (let i = 0; i < n; i++) {
-      const t = a.currentTime + i * 0.5, p = pitch * (0.95 + Math.random() * 0.1);
-      const o = a.createOscillator(), f = a.createBiquadFilter(), g = a.createGain();
-      o.type = 'sawtooth'; o.frequency.setValueAtTime(250 * p, t); o.frequency.exponentialRampToValueAtTime(190 * p, t + 0.08); o.frequency.exponentialRampToValueAtTime(115 * p, t + 0.3);
-      f.type = 'lowpass'; f.Q.value = 2; f.frequency.setValueAtTime(950, t); f.frequency.exponentialRampToValueAtTime(330, t + 0.3);
-      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.13, t + 0.04); g.gain.setValueAtTime(0.13, t + 0.1); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.34);
-      o.connect(f); f.connect(g); g.connect(a.destination); o.start(t); o.stop(t + 0.38);
-      noiseHit(a, t, 'bandpass', 700, 0.7, 0.04, 0.2, 0.8, 0.03);
-    }
-  } catch (e) {}
-}
+function sfxBark() {}   // Wuff-Ton bewusst entfernt (Sprechblase bleibt)
 function sfxYip() {           // freudiges Fiepen beim Streicheln
   if (!musicOn) return;
   try {
