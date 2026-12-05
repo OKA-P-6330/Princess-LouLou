@@ -909,6 +909,65 @@ let dog = dogAvail ? { x: dogSave.met ? 224 : 404, y: dogSave.met ? 232 : 256, d
   anim: 0, still: 0, moving: false, sleeping: false, bark: 0, barkT: 4 } : null;
 let hearts = [], playerIdle = 0;
 const dogOn = () => !!dog && (dog.mode !== 'sleigh' || current === market);
+
+// ---------------------------------------------------------------- Geräusche (alles synthetisch, folgt der Taste M)
+let noiseBuf = null, noiseCtx = null;
+function noiseB(a) {
+  if (noiseCtx !== a) { const b = a.createBuffer(1, Math.floor(a.sampleRate * 0.6), a.sampleRate), dd = b.getChannelData(0); for (let i = 0; i < dd.length; i++) dd[i] = Math.random() * 2 - 1; noiseBuf = b; noiseCtx = a; }
+  return noiseBuf;
+}
+function noiseHit(a, t, type, freq, q, vol, dur, rate = 1, att = 0.01) {
+  const s = a.createBufferSource(), f = a.createBiquadFilter(), g = a.createGain();
+  s.buffer = noiseB(a); s.playbackRate.value = rate; f.type = type; f.frequency.value = freq; f.Q.value = q;
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + att); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  s.connect(f); f.connect(g); g.connect(a.destination); s.start(t, Math.random() * 0.3, dur + 0.05);
+}
+function sfxStep(wood) {      // Prinzessin: Knirschen im Schnee, Tapsen auf Holz
+  if (!musicOn) return;
+  try {
+    const a = audio(), t = a.currentTime;
+    if (wood) { noiseHit(a, t, 'lowpass', 420 + Math.random() * 180, 0.8, 0.09, 0.08, 0.7); }
+    else { noiseHit(a, t, 'bandpass', 1700 + Math.random() * 900, 0.9, 0.05, 0.1, 0.8 + Math.random() * 0.4); noiseHit(a, t + 0.05, 'bandpass', 2400 + Math.random() * 700, 1.1, 0.03, 0.08, 1.1); }
+  } catch (e) {}
+}
+function sfxPitter(wood) {    // Hund: leises Trippeln
+  if (!musicOn) return;
+  try {
+    const a = audio(), t = a.currentTime;
+    noiseHit(a, t, wood ? 'lowpass' : 'bandpass', wood ? 700 : 2600 + Math.random() * 800, 1, wood ? 0.035 : 0.02, 0.05, 1.3);
+  } catch (e) {}
+}
+function sfxBark(n = 1, pitch = 1) {   // Wuff!
+  if (!musicOn) return;
+  try {
+    const a = audio();
+    for (let i = 0; i < n; i++) {
+      const t = a.currentTime + i * 0.21, p = pitch * (0.94 + Math.random() * 0.12);
+      const o = a.createOscillator(), f = a.createBiquadFilter(), g = a.createGain();
+      o.type = 'sawtooth'; o.frequency.setValueAtTime(340 * p, t); o.frequency.exponentialRampToValueAtTime(150 * p, t + 0.14);
+      f.type = 'lowpass'; f.Q.value = 3; f.frequency.setValueAtTime(1500, t); f.frequency.exponentialRampToValueAtTime(480, t + 0.14);
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.12, t + 0.015); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.17);
+      o.connect(f); f.connect(g); g.connect(a.destination); o.start(t); o.stop(t + 0.2);
+      noiseHit(a, t, 'bandpass', 900, 0.8, 0.05, 0.1, 1);
+    }
+  } catch (e) {}
+}
+function sfxYip() {           // freudiges Fiepen beim Streicheln
+  if (!musicOn) return;
+  try {
+    const a = audio();
+    for (let i = 0; i < 2; i++) {
+      const t = a.currentTime + i * 0.16, o = a.createOscillator(), g = a.createGain();
+      o.type = 'triangle'; o.frequency.setValueAtTime(520, t); o.frequency.exponentialRampToValueAtTime(980, t + 0.1);
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.08, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.13);
+      o.connect(g); g.connect(a.destination); o.start(t); o.stop(t + 0.16);
+    }
+  } catch (e) {}
+}
+function sfxSnore() {         // leises Schnarchen
+  if (!musicOn) return;
+  try { const a = audio(), t = a.currentTime; noiseHit(a, t, 'lowpass', 260, 0.7, 0.05, 1.1, 0.6, 0.5); } catch (e) {}
+}
 function spawnHearts(x, y) { for (let i = 0; i < 5; i++) hearts.push({ x: x + (Math.random() - 0.5) * 14 - 2, y: y - Math.random() * 6, vx: (Math.random() - 0.5) * 8, life: -i * 0.12 }); }
 
 function updateDog(dt) {
@@ -932,13 +991,15 @@ function updateDog(dt) {
   if (dist > stop && !uiOpen) {
     const sp = sleepWalk ? 40 : (dist > 60 ? 105 : 66), st = Math.min(dist, sp * dt);
     d.x += dx / dist * st; d.y += dy / dist * st; d.moving = true; d.anim += dt;
+    const dsn = Math.floor(d.anim * 5); if (dsn !== d.lastStep) { d.lastStep = dsn; sfxPitter(current !== market); }
     if (Math.abs(dx) > 1.5) d.dir = dx < 0 ? 'left' : 'right';
   }
   const b = current.bounds; d.x = clamp(d.x, b.x0, b.x1); d.y = clamp(d.y, b.y0 + 4, b.y1);
   if (d.moving) d.still = 0; else d.still += dt;
   if (!d.moving && Math.abs(player.x - d.x) > 3) d.dir = player.x < d.x ? 'left' : 'right';
   d.sleeping = !d.moving && playerIdle > 22 && !pend;
-  if (!d.sleeping && !uiOpen) { d.barkT -= dt; if (d.barkT <= 0) { d.bark = 1.4; d.barkTxt = Math.random() < 0.5 ? 'WUFF!' : 'WUFF WUFF!'; d.barkT = pend ? 9 : 16 + Math.random() * 20; } }
+  if (d.sleeping && !uiOpen) { d.snoreT = (d.snoreT === undefined ? 0.5 : d.snoreT) - dt; if (d.snoreT <= 0) { d.snoreT = 3.6; sfxSnore(); } } else d.snoreT = undefined;
+  if (!d.sleeping && !uiOpen) { d.barkT -= dt; if (d.barkT <= 0) { d.bark = 1.4; d.barkTxt = Math.random() < 0.5 ? 'WUFF!' : 'WUFF WUFF!'; sfxBark(d.barkTxt === 'WUFF!' ? 1 : 2); d.barkT = pend ? 9 : 16 + Math.random() * 20; } }
   if (d.bark > 0) d.bark -= dt;
 }
 function dogWarp() {
@@ -1001,6 +1062,7 @@ function dogCandidate() {
   return (d.sleeping || d.still > 0.5 || pendingStars().length > 0) ? { kind: 'dog' } : null;
 }
 function dogIntro() {
+  sfxBark(1);
   player.dir = player.x < dog.x ? 'right' : 'left'; dog.dir = player.x < dog.x ? 'left' : 'right';
   sayChain([
     ['*Wuff!* Neben dem Schlitten sitzt ein grosser, flauschiger Hund. Um den Hals trägt er ein rotes Halstuch mit einem Glöckchen. 🔔'],
@@ -1020,7 +1082,7 @@ function finishNaming(raw) {
   const box = $('nameBox'); if (box) box.classList.add('hidden');
   try { $('dogIn').blur(); } catch (e) {}
   uiOpen = null; for (const k in keys) keys[k] = false;
-  dog.mode = 'follow'; dog.still = 0; playerIdle = 0; spawnHearts(dog.x, dog.y - 18); try { chime(); } catch (e) {}
+  dog.mode = 'follow'; dog.still = 0; playerIdle = 0; spawnHearts(dog.x, dog.y - 18); sfxBark(2, 1.1); try { chime(); } catch (e) {}
   sayChain([[`Wuff! ${nm}! Der Name gefällt mir! Ab jetzt bleibe ich bei dir, Prinzessin ${herName()}. ♥`, nm]],
     () => { if (pendingStars().length) say('Und schau … ich habe schon etwas für dich gefunden! Setz dich kurz zu mir und drück E. ⭐', nm); });
 }
@@ -1041,6 +1103,7 @@ function petDog() {
   }
   if (firstToday) dogSave.last = key;
   saveDog(); say(line, nm);
+  if (/^Wuff, wuff/.test(line)) sfxBark(2); else if (/^Wuff/.test(line)) sfxBark(1); else sfxYip();
 }
 
 // ---------------------------------------------------------------- Sternbild
@@ -1096,6 +1159,7 @@ function drawStarFly(g, t) {
   pmap(g, DSTAR, { y: '#d4971e', Y: '#ffd34d', W: '#fffbe0' }, Math.round(x) - 2, Math.round(y) - 2);
 }
 function deliverStar(day) {
+  sfxBark(1);
   const nm = dogName(), first = starsGot.size === 0;
   const line = day === 24 ? 'Wuff! Der letzte Stern! Der gehört ganz nach oben … ⭐'
     : first ? 'Wuff! Schau mal, was ich gefunden habe: einen Stern, direkt vom Himmel gefallen! ⭐' : 'Wuff! Noch ein Stern für dich! ⭐';
@@ -1266,6 +1330,7 @@ function update(dt) {
       if (!blocked(current, player.x + vx, player.y)) player.x += vx;
       if (!blocked(current, player.x, player.y + vy)) player.y += vy;
       player.anim += dt;
+      const sn = Math.floor(player.anim * 4); if (sn !== player.lastStep) { player.lastStep = sn; sfxStep(current !== market); }
       if (current !== market && player.y >= current.bounds.y1 - 3 && player.x > 214 && player.x < 266 && vy > 0) leaveShop();
     }
   }
